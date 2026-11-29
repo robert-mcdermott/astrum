@@ -60,7 +60,7 @@
 <tr><td>Close a tab</td><td>click its <code>✕</code>, or middle-click it</td><td><kbd>Ctrl+B</kbd> <kbd>x</kbd> in its last pane, or <code>exit</code></td></tr>
 <tr><td>Split a pane</td><td>right-click it → Split right / Split down</td><td><kbd>Ctrl+B</kbd> <kbd>|</kbd> / <kbd>-</kbd></td></tr>
 <tr><td>Go to another pane</td><td>click it</td><td><kbd>Ctrl+B</kbd> and an arrow key</td></tr>
-<tr><td>Resize panes</td><td>drag the divider between them</td><td></td></tr>
+<tr><td>Resize panes</td><td>drag the divider between them</td><td><kbd>Ctrl+B</kbd>, then <kbd>Alt</kbd> and an arrow key</td></tr>
 <tr><td>Zoom a pane, and back</td><td>right-click it → Zoom / Unzoom</td><td><kbd>Ctrl+B</kbd> <kbd>z</kbd></td></tr>
 <tr><td>Close a pane</td><td>right-click it → Close pane</td><td><kbd>Ctrl+B</kbd> <kbd>x</kbd>, or <code>exit</code> in its shell</td></tr>
 <tr><td>Scroll back</td><td>turn the mouse wheel over the pane</td><td><kbd>Shift+PageUp</kbd> / <kbd>Shift+PageDown</kbd></td></tr>
@@ -69,6 +69,7 @@
 <tr><td>Open or copy a link</td><td>right-click it → Open link / Copy link, or <kbd>Ctrl</kbd>-click it</td><td></td></tr>
 <tr><td>Open a file a pane names, at its line</td><td><kbd>Ctrl</kbd>-click it, or right-click it → Open in editor</td><td></td></tr>
 <tr><td>Copy what a command printed</td><td>right-click it → Copy this command's output</td><td></td></tr>
+<tr><td>Paste</td><td>your terminal's own paste; or right-click the pane → Paste, where Astrum can read the clipboard (not over <code>ssh</code>)</td><td>your terminal's own paste key</td></tr>
 <tr><td>Go from prompt to prompt</td><td>right-click the pane → Previous prompt / Next prompt</td><td><kbd>[</kbd> / <kbd>]</kbd> in copy mode</td></tr>
 <tr><td>Open a pane's history in your editor</td><td>right-click the pane → Open the history in my editor</td><td></td></tr>
 <tr><td>Talk to the agent</td><td>click the <code>SHELL</code> chip</td><td><kbd>Ctrl+Space</kbd></td></tr>
@@ -260,6 +261,10 @@ prev_tab         p, shift+tab           go to the previous tab</code></pre>
 <tr><td>Move to the pane on the right (or the next tab)</td><td><kbd>Ctrl+B</kbd> <kbd>→</kbd></td><td><code>focus_right</code></td></tr>
 <tr><td>Move to the pane above</td><td><kbd>Ctrl+B</kbd> <kbd>↑</kbd></td><td><code>focus_up</code></td></tr>
 <tr><td>Move to the pane below</td><td><kbd>Ctrl+B</kbd> <kbd>↓</kbd></td><td><code>focus_down</code></td></tr>
+<tr><td>Move the pane's divider a step left (the one on its right, or else on its left)</td><td><kbd>Ctrl+B</kbd> <kbd>Prefix alt+←</kbd></td><td><code>resize_left</code></td></tr>
+<tr><td>Move the pane's divider a step right</td><td><kbd>Ctrl+B</kbd> <kbd>Prefix alt+→</kbd></td><td><code>resize_right</code></td></tr>
+<tr><td>Move the pane's divider a step up (the one below it, or else above it)</td><td><kbd>Ctrl+B</kbd> <kbd>Prefix alt+↑</kbd></td><td><code>resize_up</code></td></tr>
+<tr><td>Move the pane's divider a step down</td><td><kbd>Ctrl+B</kbd> <kbd>Prefix alt+↓</kbd></td><td><code>resize_down</code></td></tr>
 <tr><td>Let the pane fill the tab, and back</td><td><kbd>Ctrl+B</kbd> <kbd>z</kbd></td><td><code>zoom</code></td></tr>
 <tr><td>Close the pane, or the tab when it is the last</td><td><kbd>Ctrl+B</kbd> <kbd>x</kbd> or <kbd>Ctrl+B</kbd> <kbd>w</kbd></td><td><code>close</code></td></tr>
 <tr><td>Move the tab one place left</td><td><kbd>Ctrl+B</kbd> <kbd>&lt;</kbd></td><td><code>move_tab_left</code></td></tr>
@@ -305,7 +310,7 @@ prev_tab         p, shift+tab           go to the previous tab</code></pre>
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.13.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.14.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

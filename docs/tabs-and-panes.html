@@ -93,7 +93,7 @@
 <tr><td>Split side by side</td><td>right-click the pane → Split right, or <code>≡ menu</code> → Split right</td><td><kbd>Ctrl+B</kbd> <kbd>|</kbd> or <kbd>%</kbd></td></tr>
 <tr><td>Split one above the other</td><td>right-click the pane → Split down, or <code>≡ menu</code> → Split down</td><td><kbd>Ctrl+B</kbd> <kbd>-</kbd> or <kbd>&quot;</kbd></td></tr>
 <tr><td>Move between panes</td><td>click the pane</td><td><kbd>Ctrl+B</kbd> and an arrow key</td></tr>
-<tr><td>Resize panes</td><td>drag the divider between them</td><td></td></tr>
+<tr><td>Resize panes</td><td>drag the divider between them</td><td><kbd>Ctrl+B</kbd>, then <kbd>Alt</kbd> and an arrow key</td></tr>
 <tr><td>Zoom one pane to fill the tab, and back</td><td>right-click it → Zoom / Unzoom, or <code>≡ menu</code> → Zoom pane</td><td><kbd>Ctrl+B</kbd> <kbd>z</kbd></td></tr>
 <tr><td>Move a pane, or have two change places</td><td>right-click it → Move this pane…, then click where it goes</td><td><kbd>Ctrl+B</kbd> <kbd>M</kbd>, then click</td></tr>
 <tr><td>Close a pane</td><td>right-click it → Close pane</td><td><kbd>Ctrl+B</kbd> <kbd>x</kbd>, or <code>exit</code> in its shell</td></tr>
@@ -172,6 +172,7 @@
 <p>With shell integration (zsh, bash and fish have it), Astrum knows where each command and what it printed begin and end. Right-click anywhere in a command or its output:</p>
 <ul>
 <li><strong>Copy this command's output</strong> copies everything it printed, however far it runs back into the scrollback.</li>
+<li><strong>Paste</strong> pastes the text on the clipboard, as your terminal's own paste does. It is on the menu where Astrum can read the clipboard of the machine its terminal runs on: a Mac (<code>pbpaste</code>), a Linux desktop (<code>wl-paste</code> or <code>xclip</code>), WSL (Windows' own). Reached over <code>ssh</code>, that machine has no clipboard of yours, and the menu does not offer it: use your terminal's paste, which is often <kbd>Shift</kbd> with the right button, or <kbd>Ctrl+Shift+V</kbd>. <code>ASTRUM_PASTE_TOOL</code> names another program that prints the clipboard, or <code>none</code>.</li>
 <li><strong>Copy it with the command</strong> copies the prompt and the command line too.</li>
 </ul>
 <p>What was copied is shown selected for a moment, so you can see it was the right one.</p>
@@ -215,7 +216,7 @@
 <li>In a <a href="other-machines.html#using-a-port-there-from-here">tab on another machine</a>, a link to that machine itself (<code>http://localhost:3000</code>) is opened through a port on yours, forwarded for it.</li>
 </ul>
 <p>Some terminals keep <kbd>Ctrl</kbd>-click for themselves (macOS Terminal is one); there, the right-click is the way.</p>
-<p>Astrum opens web and mail links and nothing else, with the system's own <code>open</code> (macOS) or <code>xdg-open</code> (Linux) on the machine where you ran <code>astrum</code>. A link to a file is not opened that way, because opening a file can mean running it; it can still be copied. <code>ASTRUM_OPEN_TOOL</code> names another program to open links with, or <code>none</code>.</p>
+<p>Astrum opens web and mail links and nothing else, with the system's own <code>open</code> (macOS) or <code>xdg-open</code> (Linux) on the machine where you ran <code>astrum</code>. Under WSL, where <code>xdg-open</code> is often missing, the link is then given to <code>wslview</code>, or to Windows itself. A link to a file is not opened that way, because opening a file can mean running it; it can still be copied. <code>ASTRUM_OPEN_TOOL</code> names another program to open links with, or <code>none</code>.</p>
 <h3 id="file-paths">File paths</h3>
 <p>A file named in a pane opens in your editor, at the line: <code>src/app.py</code>, <code>src/app.py:42</code>, <code>src/app.py:42:7</code> and <code>src/App.cs(42,7)</code>, the ways compilers, test runners and <code>grep -n</code> print them, and <code>a/src/app.py</code> as <code>git diff</code> does. Only a file that is there, in the pane's folder (or by its full path), counts; point at one and the status bar shows it.</p>
 <ul>
@@ -262,7 +263,7 @@
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.13.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.14.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

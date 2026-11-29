@@ -85,10 +85,13 @@
 <li>Open that distribution in Windows Terminal, and use the <a href="#the-one-line-install">one-line install</a> there.</li>
 <li>Run <code>astrum</code>. Your shells are the distribution's, and so are the files the agent works with; your Windows drives are under <code>/mnt/c</code> and so on.</li>
 </ol>
-<blockquote><p>Astrum under WSL2 has not been tried yet. What we expect to work differently there:</p>
+<blockquote><p>Astrum under WSL2 is in use, but is not tried there before each release. What works differently there:</p>
 <ul>
 <li><strong>Copying</strong> is always sent to the terminal (as OSC 52), which Windows Terminal is meant to put on the Windows clipboard. If it does not, <code>ASTRUM_CLIPBOARD_TOOL=clip.exe</code> set before starting <code>astrum</code> hands the text to Windows' own <code>clip.exe</code> as well, which may garble letters outside plain ASCII.</li>
-<li><strong>Links</strong> are opened with <code>xdg-open</code>, which in WSL often has no browser to open. Set <code>ASTRUM_OPEN_TOOL=wslview</code> (from the <code>wslu</code> package) or <code>ASTRUM_OPEN_TOOL=explorer.exe</code> to open them in your Windows browser.</li>
+<li><strong>Links</strong> are opened with <code>xdg-open</code>, which in WSL often has no browser to open. Where it is missing or fails, Astrum gives the link to <code>wslview</code> (from the <code>wslu</code> package), and then to Windows itself, so it opens in your Windows browser. <code>ASTRUM_OPEN_TOOL</code> names another program to use.</li>
+<li><strong>Pasting.</strong> Right-click a pane → Paste reads the Windows clipboard (through <code>powershell.exe</code>). Windows Terminal's own paste works as well: <kbd>Ctrl+Shift+V</kbd>, or <kbd>Shift</kbd> with the right button, since the right button alone opens Astrum's menu.</li>
+<li><strong>API keys</strong> stored with <code>/key</code> are kept in a file only you can read, as WSL has no keyring running (see <a href="providers.html#storing-a-key-with-key">Providers and models</a>).</li>
+<li><strong>Windows Terminal's own keys.</strong> It keeps <kbd>Alt+Shift</kbd> with the arrow keys for its own panes; Astrum's panes are resized with <kbd>Ctrl+B</kbd>, then <kbd>Alt</kbd> and an arrow.</li>
 <li><strong>Sessions</strong> run as long as the distribution does. A restart of Windows, or <code>wsl --shutdown</code>, stops them; their tabs come back the next time, as after any restart (see <a href="sessions.html">Sessions that come back</a>).</li>
 <li><strong>The login service</strong> needs systemd, which a distribution has only when its <code>/etc/wsl.conf</code> says <code>systemd=true</code> under <code>[boot]</code>.</li>
 </ul>
@@ -187,7 +190,7 @@
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.13.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.14.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

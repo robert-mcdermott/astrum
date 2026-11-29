@@ -59,7 +59,7 @@
 <ul>
 <li><code>scrollback</code> and <code>shell</code> apply to shells started afterwards.</li>
 <li><code>truecolor</code> applies to terminals that attach afterwards: detach (<code>≡ menu</code> → Detach) and run <code>astrum</code> again.</li>
-<li>A key held in an environment variable reaches a running session with <code>astrum reload</code>, run in the shell that has it. See <a href="providers.html">Providers and models</a>.</li>
+<li>A key held in an environment variable reaches a running session that has none for that provider when you attach from a shell that has it, and otherwise with <code>astrum reload</code>, run in the shell that has it. See <a href="providers.html">Providers and models</a>.</li>
 </ul>
 <p>If the file cannot be used as it is (a missing quote, a value that is not one of the choices, an MCP server written wrongly), Astrum says <strong>Config problem, nothing was changed</strong> with the reason, and the session carries on with what it had. A session that starts with a file it cannot read uses the defaults in place of everything the file says, and says <strong>Config problem</strong> with the reason. A smaller problem, such as a color that is not a color or a key that is not a key, leaves the rest of the file to take effect and is reported as <strong>Settings reloaded. Config problem:</strong> and what it is.</p>
 <p>A setting whose name Astrum does not know is passed over without a word, so a misspelled one, or one written under the wrong table, has no effect at all. <code>astrum keys</code> prints what is wrong with the file as a whole and with its <code>[keys]</code>, after its list of keys; <code>astrum themes</code> does the same for a theme of your own.</p>
@@ -112,6 +112,7 @@
 <tr><td><code>agent_panel</code></td><td><code>&quot;auto&quot;</code></td><td>Auto: beside the shell on a wide terminal, below it otherwise | bottom | side.</td></tr>
 <tr><td><code>scrollback</code></td><td><code>10000</code></td><td>Lines of history kept for each pane.</td></tr>
 <tr><td><code>restore</code></td><td><code>&quot;all&quot;</code></td><td>What a stopped session brings back when it starts again: all: tabs, panes, directories and what was on screen | layout: not what was on screen (none of it is kept on disk) | off.</td></tr>
+<tr><td><code>resume_claude</code></td><td><code>&quot;ask&quot;</code></td><td>With restore = &quot;all&quot;, after a restart, where Claude Code was running: ask: offer <code>claude --resume</code> of its own conversation with &quot;run again&quot; | auto: type that by itself, and tell one that was at work to go on | off: offer what was typed, like any program.</td></tr>
 <tr><td><code>status_bar</code></td><td><code>true</code></td><td>The bar along the bottom: the menu, what the agent is doing, hints.</td></tr>
 <tr><td><code>copy_on_select</code></td><td><code>true</code></td><td>Text selected with the mouse is copied when the button is let go.</td></tr>
 <tr><td><code>git_status</code></td><td><code>true</code></td><td>In a git repository, the status bar shows the branch beside the folder, and what has changed.</td></tr>
@@ -239,7 +240,8 @@ timeout = 60</code></pre>
 <tr><td><code>ASTRUM_DATA_DIR</code></td><td>The folder for saved sessions, saved conversations, the shell integration and the builds copied to other machines, in place of <code>~/.local/share/astrum</code>.</td></tr>
 <tr><td><code>ASTRUM_RUNTIME_DIR</code></td><td>The folder for the session sockets and the servers' logs, in place of <code>/tmp/astrum-&lt;uid&gt;</code>. Keep it short (<code>/tmp/astrum-test</code>): the path of a socket has a limited length. Sessions there are apart from the others.</td></tr>
 <tr><td><code>ASTRUM_CLIPBOARD_TOOL</code></td><td>The program copied text is handed to, in place of <code>pbcopy</code> on macOS and <code>wl-copy</code> or <code>xclip</code> on Linux. <code>none</code> leaves copying to the terminal alone.</td></tr>
-<tr><td><code>ASTRUM_OPEN_TOOL</code></td><td>The program a link is opened with, in place of <code>open</code> or <code>xdg-open</code>. <code>none</code> opens nothing.</td></tr>
+<tr><td><code>ASTRUM_OPEN_TOOL</code></td><td>The program a link is opened with, in place of <code>open</code> or <code>xdg-open</code> (and, under WSL, <code>wslview</code> or Windows itself). <code>none</code> opens nothing.</td></tr>
+<tr><td><code>ASTRUM_PASTE_TOOL</code></td><td>The program that prints the clipboard's text, for Paste on a pane's menu: in place of <code>pbpaste</code> on macOS, <code>wl-paste</code> or <code>xclip</code> on Linux, and Windows' own under WSL. <code>none</code> takes Paste off the menu.</td></tr>
 <tr><td><code>ASTRUM_BROWSER_TOOL</code></td><td>The one browser offered to go through a proxy, in place of those found (Chrome, Chromium, Brave, Edge, Vivaldi). It is given the proxy the way those take it (<code>--proxy-server=…</code>). <code>none</code> offers none. Set it before the session is started: the session's server and the terminal's own <code>astrum</code> both read it.</td></tr>
 <tr><td><code>ASTRUM_PICTURE_TOOL</code></td><td>The program that writes the clipboard's picture, as a PNG, to its output, for Paste picture from clipboard: in place of <code>osascript</code> on macOS and <code>wl-paste</code> or <code>xclip</code> on Linux. <code>none</code> turns it off. Read by the session's server.</td></tr>
 <tr><td><code>ASTRUM_CACHE_DIR</code></td><td>The folder for what can be sent or made again, such as files given to this machine from another, in place of <code>~/.cache/astrum</code>.</td></tr>
@@ -270,6 +272,10 @@ scrollback = 10000        <span class="comment"># lines of history kept for each
 restore = &quot;all&quot;          <span class="comment"># what a stopped session brings back when it starts again:</span>
                           <span class="comment"># all: tabs, panes, directories and what was on screen |</span>
                           <span class="comment"># layout: not what was on screen (none of it is kept on disk) | off</span>
+resume_claude = &quot;ask&quot;    <span class="comment"># with restore = &quot;all&quot;, after a restart, where Claude Code was running:</span>
+                          <span class="comment"># ask: offer `claude --resume` of its own conversation with &quot;run again&quot; |</span>
+                          <span class="comment"># auto: type that by itself, and tell one that was at work to go on |</span>
+                          <span class="comment"># off: offer what was typed, like any program</span>
 status_bar = true         <span class="comment"># the bar along the bottom: the menu, what the agent is doing, hints</span>
 copy_on_select = true     <span class="comment"># text selected with the mouse is copied when the button is let go</span>
 git_status = true         <span class="comment"># in a git repository, the status bar shows the branch beside the folder, and what has changed</span>
@@ -411,7 +417,7 @@ compact_limit = 200000    <span class="comment"># ...or once it reaches this man
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.13.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.14.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

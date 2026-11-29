@@ -105,8 +105,8 @@ To keep it running while you are logged out as well, turn on lingering:
 <p>A server started by the service manager does not come from one of your shells, so it has a bare environment. Astrum hands it only what a session needs to find its files and start your shell, as they are in the terminal you run <code>install</code> from: <code>SHELL</code>, <code>LANG</code>, <code>LC_ALL</code>, <code>LC_CTYPE</code>, <code>XDG_CONFIG_HOME</code>, <code>XDG_DATA_HOME</code>, <code>ASTRUM_CONFIG_DIR</code>, <code>ASTRUM_DATA_DIR</code>, <code>ASTRUM_RUNTIME_DIR</code> and <code>ASTRUM_KEYCHAIN_FILE</code>. If none of the language settings is set, it is given a UTF-8 one, so that shells do not garble anything beyond plain ASCII.</p>
 <p>What that means:</p>
 <ul>
-<li>API keys set in your shell's startup files do not reach it. Run <code>astrum reload</code> from a shell that has them to pass them in, or store them with <code>/key</code> in the agent panel, which needs nothing in the environment at all. See <a href="providers.html">Providers</a>.</li>
-<li>A <a href="other-machines.html">tab on another machine</a> runs <code>ssh</code> with the server's environment, so it does not see your SSH key agent (<code>SSH_AUTH_SOCK</code>). Whatever <code>ssh</code> then asks, such as a key's passphrase, is asked in the pane.</li>
+<li>API keys set in your shell's startup files do not reach it when it starts. A provider that has no key is given one the first time you attach from a shell that has its variable; <code>astrum reload</code> from such a shell passes them all in, also changed ones. Or store them with <code>/key</code> in the agent panel, which needs nothing in the environment at all. See <a href="providers.html">Providers</a>.</li>
+<li>A <a href="other-machines.html">tab on another machine</a> runs <code>ssh</code> with the server's environment, so it does not see your SSH key agent (<code>SSH_AUTH_SOCK</code>), and neither do the session's shells: a session started with no agent gives none. Whatever <code>ssh</code> then asks, such as a key's passphrase, is asked in the pane.</li>
 <li>After changing any of the variables above, run <code>astrum service install</code> again to write them into the service.</li>
 </ul>
 <h2 id="checking-on-it">Checking on it</h2>
@@ -140,7 +140,7 @@ To keep it running while you are logged out as well, turn on lingering:
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.13.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.14.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

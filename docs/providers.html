@@ -67,7 +67,7 @@
 <li><code>/key openrouter</code> (or <code>openai</code>, <code>anthropic</code>), then paste the key.</li>
 <li><code>/model</code>, and choose one of its models.</li>
 </ol>
-<p>A key in the provider's environment variable does the same as one given with <code>/key</code>: with <code>OPENROUTER_API_KEY</code> set, <code>openrouter</code> is ready and <code>/model</code> lists its models, again with nothing in the config file. The one difference is when a session sees it. A stored key is there at once, in every session; a variable is read when a session starts, so after setting or changing one, run <code>astrum reload</code> from a shell that has it (see <a href="#keys-in-environment-variables">Keys in environment variables</a>). If both are there, the stored key is the one used. <code>/key</code> alone shows which each provider is using.</p>
+<p>A key in the provider's environment variable does the same as one given with <code>/key</code>: with <code>OPENROUTER_API_KEY</code> set, <code>openrouter</code> is ready and <code>/model</code> lists its models, again with nothing in the config file. The one difference is when a session sees it. A stored key is there at once, in every session; a variable is read when a session starts. One set afterwards is taken when you next attach from a shell that has it, if the provider had no key; to change one, run <code>astrum reload</code> from a shell that has it (see <a href="#keys-in-environment-variables">Keys in environment variables</a>). If both are there, the stored key is the one used. <code>/key</code> alone shows which each provider is using.</p>
 <p>A <code>[providers.&lt;name&gt;]</code> table is only for changing a built-in provider or adding one of your own. For reference, this is what the built-in ones amount to, written as config. <code>astrum config --init</code> writes the same lines, as comments:</p>
 <pre data-lang="toml"><code>[providers.ollama]
 kind = &quot;openai&quot;
@@ -184,17 +184,17 @@ api_key_env = &quot;MY_OPENROUTER_KEY&quot;</code></pre>
 <li>An environment variable, such as <code>ANTHROPIC_API_KEY</code> (the one the provider's <code>api_key_env</code> names).</li>
 </ol>
 <h3 id="storing-a-key-with-key">Storing a key with /key</h3>
-<p>In the agent panel, <code>/key anthropic</code> asks for the key and shows it as dots while you type or paste it. <kbd>Enter</kbd> stores it in the system's password store: the macOS keychain, or on Linux the desktop keyring, through <code>secret-tool</code> (from the package <code>libsecret-tools</code>). It is used from then on, in every session, with nothing in your shell setup. A key typed this way is kept out of the conversation and out of the prompt's history.</p>
+<p>In the agent panel, <code>/key anthropic</code> asks for the key and shows it as dots while you type or paste it. <kbd>Enter</kbd> stores it in the system's password store: the macOS keychain, or on Linux the desktop keyring, through <code>secret-tool</code> (from the package <code>libsecret-tools</code>). Where there is no keyring to keep it in (a machine reached over <code>ssh</code>, a server with no desktop, WSL), it is kept in <code>~/.local/share/astrum/keys.json</code>, a file only you can read, and <code>/key</code> says that is where it went. It is used from then on, in every session, with nothing in your shell setup. A key typed this way is kept out of the conversation and out of the prompt's history.</p>
 <ul>
 <li><code>/key</code> alone shows where each provider's key is coming from.</li>
 <li><code>/key anthropic remove</code> forgets the stored key.</li>
 <li><code>/key anthropic</code> followed by the key on the same line stores it too, but the key is shown as you type it.</li>
 </ul>
 <h3 id="keys-in-environment-variables">Keys in environment variables</h3>
-<p>A session's background server sees the environment as it was when the session started. If you set or change a key variable afterwards, tell the running session, from the shell that has the new value:</p>
+<p>A session's background server sees the environment as it was when the session started. A provider that had no key then is given one as soon as you attach from a shell where its variable is set, and the session says so (<code>anthropic</code> now uses <code>$ANTHROPIC_API_KEY</code> from this terminal). A key the session already has is never replaced that way. To change one, tell the running session, from the shell that has the new value:</p>
 <pre data-lang="bash"><code>astrum reload</code></pre>
 <p>That passes on the value of each provider's <code>api_key_env</code> variable from that shell, and reads the config file and the stored keys again, so it reports what each provider now uses. Add <code>-s name</code> for a session other than the default. <code>/reload</code> in the panel does the same, except for environment variables.</p>
-<p>A session run as a login service starts with a bare environment, so keys set in your shell's startup files reach it only through <code>astrum reload</code>; <code>/key</code> avoids that altogether.</p>
+<p>A session run as a login service starts with a bare environment, so keys set in your shell's startup files reach it when you attach from a shell that has them, or through <code>astrum reload</code>; <code>/key</code> avoids that altogether.</p>
 <h2 id="anthropic">Anthropic</h2>
 <ol>
 <li>Create an API key in the Claude Console.</li>
@@ -263,7 +263,7 @@ max_tokens = 16000</code></pre>
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.13.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.14.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

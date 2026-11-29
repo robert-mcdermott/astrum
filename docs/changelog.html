@@ -48,6 +48,38 @@
 <h1>Changelog</h1>
 <p class="doc-lede">What changed in each release of Astrum, newest first, with what to know when upgrading.</p>
 <p>Each release of Astrum is one wave of work, and its changes are listed here, newest first. The releases and their downloads are on <a href="https://github.com/robert-mcdermott/astrum/releases">GitHub</a>.</p>
+<h2 id="0-14-0-2026-11-29">0.14.0 — 2026-11-29</h2>
+<p>The first release with work from someone other than its author. Two features came as pull requests from Dirk Petersen (<a href="https://github.com/dirkpetersen">@dirkpetersen</a>): your SSH key agent kept working in tabs that outlive the connection they were opened from, and Claude Code given its own conversation back after a restart. Six smaller things he asked for while using Astrum on Linux and under WSL are here as well. Thank you, Dirk.</p>
+<p>Nothing in it changes what Astrum does on a machine where it already did what you wanted: each of these acts only where something was missing or did not work.</p>
+<h3 id="your-key-agent-after-you-connect-again">Your key agent, after you connect again</h3>
+<ul>
+<li>You reach a machine with <code>ssh -A</code> and run Astrum there. Before, the session's shells kept the <code>SSH_AUTH_SOCK</code> of the connection that started the session server. When that connection closed, <code>git</code> and <code>ssh</code> in every tab failed with <code>Error connecting to agent</code>, until the shell was started again.</li>
+<li>Now each session gives its shells one path that does not change, <code>/tmp/astrum-&lt;uid&gt;/&lt;session&gt;.agent</code> (under <code>$ASTRUM_RUNTIME_DIR</code> when that is set). Astrum points it at the agent of the terminal that attached last. When that terminal leaves, it is pointed at another one still attached that has an agent. <code>astrum --watch</code> does not change it.</li>
+<li>Tabs that were open before you connected again have your key again, with nothing to start over.</li>
+<li>Shells started by an older Astrum keep their old path. Run <code>export SSH_AUTH_SOCK=/tmp/astrum-$(id -u)/default.agent</code> in them once, or open new tabs.</li>
+<li>An older client attached to a new server works as before; it only does not move the agent.</li>
+<li>A session started where there is no agent at all (<code>SSH_AUTH_SOCK</code> not set) is as it was: its shells are given none, so a startup file that starts <code>ssh-agent</code> on finding none still does.</li>
+</ul>
+<p>Contributed by Dirk Petersen (<a href="https://github.com/dirkpetersen">@dirkpetersen</a>), <a href="https://github.com/robert-mcdermott/astrum/pull/23">#23</a>.</p>
+<h3 id="claude-code-after-a-restart">Claude Code, after a restart</h3>
+<ul>
+<li>A pane where Claude Code was running, when the machine was restarted, Astrum crashed or the session was killed, is offered its conversation back: <strong>run again</strong> types <code>claude --resume &lt;id&gt;</code> at the fresh prompt, with the options it was started with. A conversation that was at work is also told &quot;The system was interrupted. Please continue with the previous work.&quot;; one that was waiting for you waits again.</li>
+<li>Each pane gets its own conversation, also with several in the same directory. Astrum finds it in the file Claude Code keeps for each instance that runs (<code>~/.claude/sessions/&lt;pid&gt;.json</code>). A file left by one that has ended is not taken for another program's.</li>
+<li><code>resume_claude = &quot;auto&quot;</code> types the command by itself, in every such pane and with nobody asked, so it is for you to turn on. Anything typed in the pane first stops it. <code>&quot;off&quot;</code> offers what was typed, as before. It needs <code>restore = &quot;all&quot;</code>, the default.</li>
+<li>Where Astrum is not sure, it only ever offers. An option of Claude Code's that it does not know is left out of the command. Where the file says nothing, and only one pane in that directory was running a conversation, <code>claude --continue</code> is offered, and not told to go on.</li>
+<li>Options with a secret in them are not kept; Claude Code is then resumed without its options.</li>
+</ul>
+<p>Contributed by Dirk Petersen (<a href="https://github.com/dirkpetersen">@dirkpetersen</a>), <a href="https://github.com/robert-mcdermott/astrum/pull/24">#24</a>.</p>
+<h3 id="smaller-things">Smaller things</h3>
+<p>Asked for by Dirk Petersen (<a href="https://github.com/dirkpetersen">@dirkpetersen</a>).</p>
+<ul>
+<li><strong>A key where there is no keyring.</strong> <code>/key</code> failed on a machine with no keyring running (over ssh, on a server with no desktop, under WSL) with <code>secret-tool: The name is not activatable</code>. The key is now kept there in <code>~/.local/share/astrum/keys.json</code>, a file only you can read, and <code>/key</code> says that is where it went. A Mac's keychain and a keyring that is running are used as before; a keyring that is there and says no is still an error, not a reason to write the key to a file.</li>
+<li><strong>A key variable set after the session started.</strong> A provider that had no key is given one when a terminal attaches from a shell that has its variable, and the session says so. A key the session already has is never replaced this way: that is still <code>astrum reload</code>.</li>
+<li><strong><code>~</code> in a shell reached from a pane.</strong> After <code>ssh</code> (or <code>sudo</code>, or into a container) with Astrum carried in, the status bar showed the folder there in full. It is now shown from <code>~</code>, as a folder here always was.</li>
+<li><strong>Links under WSL.</strong> <code>Ctrl+click</code> and Open link did nothing where there is no <code>xdg-open</code>. On the Linux that Windows runs, and only there, the link is then given to <code>wslview</code>, or to Windows itself.</li>
+<li><strong>Resize a pane by key.</strong> <code>Ctrl+B</code> then <code>Alt</code> and an arrow moves the divider at the pane's edge, as dragging it does. The four actions (<code>resize_left</code> and the others) can be given keys of their own in <code>[keys]</code>; <code>Alt</code> with an arrow by itself stays the shell's.</li>
+<li><strong>Paste on a pane's menu.</strong> Right-click a pane → Paste pastes the text on the clipboard, where Astrum can read it: on a Mac, on a Linux desktop, under WSL. Over ssh it cannot (the clipboard is on the machine in front of you), and the menu does not offer it there. <code>ASTRUM_PASTE_TOOL</code> names another program to read it with, or <code>none</code>.</li>
+</ul>
 <h2 id="0-13-0-2026-11-18">0.13.0 — 2026-11-18</h2>
 <p>Three more ways a <a href="https://robert-mcdermott.github.io/astrum/docs/other-machines.html">tab on another machine</a> is made to feel like this one. All three are experimental, and all need Astrum 0.13.0 on the other machine as well; with an older one there, Astrum says so and does nothing.</p>
 <h3 id="a-file-of-yours-given-to-the-other-machine">A file of yours, given to the other machine</h3>
@@ -92,7 +124,7 @@
 <li>It needs Astrum 0.12.0 on both machines, and Astrum says so when the one there is older. It is for tabs on other machines; an <code>ssh</code> typed in an ordinary tab is not covered, and <code>ssh -L</code> remains the way there.</li>
 <li>Tried between a Mac and a Linux server, in both directions. It is marked experimental because it is new: forwarded ports are not kept across a restart of the session, and only TCP is carried.</li>
 </ul>
-<h3 id="smaller-things">Smaller things</h3>
+<h3 id="smaller-things-2">Smaller things</h3>
 <ul>
 <li><code>astrum debug-snapshot</code> has a <code>rclick:COL,ROW</code> action, the right mouse button.</li>
 <li>The pictures on the website and in the README show a current model.</li>
@@ -588,7 +620,7 @@
 </ul>
 <nav class="doc-pager" aria-label="The pages before and after"><a class="prev" href="manual.html"><span>Before</span>The manual page</a></nav>
 </main>
-<aside class="toc"><p class="menu-title" id="toc-title">On this page</p><nav aria-labelledby="toc-title"><ul><li><a href="#0-13-0-2026-11-18">0.13.0 — 2026-11-18</a></li><li><a href="#0-12-0-2026-11-16">0.12.0 — 2026-11-16</a></li><li><a href="#0-11-1-2026-11-16">0.11.1 — 2026-11-16</a></li><li><a href="#0-11-0-2026-11-16">0.11.0 — 2026-11-16</a></li><li><a href="#0-10-0-2026-11-15">0.10.0 — 2026-11-15</a></li><li><a href="#0-9-0-2026-11-15">0.9.0 — 2026-11-15</a></li><li><a href="#0-8-0-2026-11-15">0.8.0 — 2026-11-15</a></li><li><a href="#0-7-0-2026-11-15">0.7.0 — 2026-11-15</a></li><li><a href="#0-6-1-2026-11-14">0.6.1 — 2026-11-14</a></li><li><a href="#0-6-0-2026-11-12">0.6.0 — 2026-11-12</a></li><li><a href="#0-5-0-2026-11-11">0.5.0 — 2026-11-11</a></li><li><a href="#0-4-0-2026-11-11">0.4.0 — 2026-11-11</a></li><li><a href="#0-3-0-2026-11-11">0.3.0 — 2026-11-11</a></li><li><a href="#0-2-0-2026-11-11">0.2.0 — 2026-11-11</a></li><li><a href="#0-1-0-2026-11-10">0.1.0 — 2026-11-10</a></li></ul></nav></aside></div>
+<aside class="toc"><p class="menu-title" id="toc-title">On this page</p><nav aria-labelledby="toc-title"><ul><li><a href="#0-14-0-2026-11-29">0.14.0 — 2026-11-29</a></li><li><a href="#0-13-0-2026-11-18">0.13.0 — 2026-11-18</a></li><li><a href="#0-12-0-2026-11-16">0.12.0 — 2026-11-16</a></li><li><a href="#0-11-1-2026-11-16">0.11.1 — 2026-11-16</a></li><li><a href="#0-11-0-2026-11-16">0.11.0 — 2026-11-16</a></li><li><a href="#0-10-0-2026-11-15">0.10.0 — 2026-11-15</a></li><li><a href="#0-9-0-2026-11-15">0.9.0 — 2026-11-15</a></li><li><a href="#0-8-0-2026-11-15">0.8.0 — 2026-11-15</a></li><li><a href="#0-7-0-2026-11-15">0.7.0 — 2026-11-15</a></li><li><a href="#0-6-1-2026-11-14">0.6.1 — 2026-11-14</a></li><li><a href="#0-6-0-2026-11-12">0.6.0 — 2026-11-12</a></li><li><a href="#0-5-0-2026-11-11">0.5.0 — 2026-11-11</a></li><li><a href="#0-4-0-2026-11-11">0.4.0 — 2026-11-11</a></li><li><a href="#0-3-0-2026-11-11">0.3.0 — 2026-11-11</a></li><li><a href="#0-2-0-2026-11-11">0.2.0 — 2026-11-11</a></li><li><a href="#0-1-0-2026-11-10">0.1.0 — 2026-11-10</a></li></ul></nav></aside></div>
 <footer class="site-footer">
 <div class="container">
 <div class="footer-grid">
@@ -600,7 +632,7 @@
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.13.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.14.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

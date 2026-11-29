@@ -82,7 +82,7 @@
 <li><strong>Astrum does not know the name.</strong> A misspelled setting, or one written under the wrong table, is passed over without a word. Settings for the top level have to come before the first line in square brackets: below <code>[agent]</code>, a line belongs to <code>[agent]</code>.</li>
 <li><strong>The file has a mistake.</strong> Astrum then said <strong>Config problem, nothing was changed</strong> and the reason. <code>astrum keys</code> prints what is wrong with the file, after its list of keys, and <code>astrum themes</code> what is wrong with a theme of your own.</li>
 <li><strong>It waits for what comes next.</strong> <code>scrollback</code> and <code>shell</code> apply to shells started afterwards, and <code>truecolor</code> to terminals that attach afterwards.</li>
-<li><strong>It is an environment variable.</strong> A running session keeps the environment it started with. <code>astrum reload</code> passes along your providers' key variables; for anything else, restart the session.</li>
+<li><strong>It is an environment variable.</strong> A running session keeps the environment it started with. A provider's key variable it had none of is taken from the next terminal that attaches with it set, and <code>astrum reload</code> passes along all of them; for anything else, restart the session.</li>
 </ul>
 <h3 id="every-setting-went-back-to-its-default">Every setting went back to its default</h3>
 <p>A session that starts with a config file it cannot read uses the defaults in place of everything the file says (the choices made inside Astrum still apply), and says <strong>Config problem</strong> with the reason. Correct the file and save it: the session takes it at once.</p>
@@ -119,6 +119,9 @@
 <p>Programs that use the mouse themselves (vim, htop) receive it. To select text inside them, hold <kbd>Shift</kbd> while dragging; hold it while right-clicking to get Astrum's menu rather than theirs.</p>
 <h3 id="ctrl-click-does-not-open-a-link"><kbd>Ctrl+click</kbd> does not open a link</h3>
 <p>Some terminals keep <kbd>Ctrl+click</kbd> for themselves, such as macOS Terminal. Right-click the link and choose <strong>Open link</strong> instead; that works everywhere.</p>
+<p>Under WSL there is often no <code>xdg-open</code> to open a link with. Astrum then gives it to <code>wslview</code>, or to Windows itself, so it opens in your Windows browser.</p>
+<h3 id="right-click-has-no-paste">Right-click has no Paste</h3>
+<p>Astrum offers <strong>Paste</strong> on a pane's menu only where it can read the clipboard of the machine its terminal runs on: a Mac, a Linux desktop (with <code>wl-paste</code> or <code>xclip</code>), or WSL. When you reached that machine over <code>ssh</code>, the clipboard is on the machine in front of you, out of its reach. Use your terminal's own paste: in a terminal that gives the right button to Astrum that is usually <kbd>Shift</kbd> with the right button, or <kbd>Ctrl+Shift+V</kbd> (<kbd>Cmd+V</kbd> on a Mac).</p>
 <h3 id="the-shell-is-drawn-too-small-with-a-note">The shell is drawn too small, with a note</h3>
 <p>Another terminal window is showing the same tab, and the tab's shells are sized for the window that used it last. Press a key or click in this window to bring them over to its size.</p>
 <h2 id="copying-and-links">Copying and links</h2>
@@ -132,7 +135,7 @@
 <p><code>ASTRUM_CLIPBOARD_TOOL</code> names another program to hand copied text to, or <code>none</code> to leave it to the terminal. With <code>copy_on_select = false</code>, a mouse selection is not copied when you let go; select with the keyboard (<kbd>Ctrl+B</kbd> <kbd>[</kbd>) and press <kbd>y</kbd>.</p>
 <h3 id="a-link-does-not-open-or-opens-on-the-wrong-machine">A link does not open, or opens on the wrong machine</h3>
 <p>Astrum opens web and mail links and nothing else. A link to a file is not opened, because opening a file can mean running it, but it can still be copied: right-click it and choose <strong>Copy link</strong>.</p>
-<p>A link is opened with <code>open</code> or <code>xdg-open</code> on the machine <code>astrum</code> runs on. When that is another machine you reached over <code>ssh</code>, copy the link instead. <code>ASTRUM_OPEN_TOOL</code> names another program to open links with, or <code>none</code>.</p>
+<p>A link is opened with <code>open</code> or <code>xdg-open</code> on the machine <code>astrum</code> runs on (under WSL, with <code>wslview</code> or Windows itself where <code>xdg-open</code> cannot). When that is another machine you reached over <code>ssh</code>, copy the link instead. <code>ASTRUM_OPEN_TOOL</code> names another program to open links with, or <code>none</code>.</p>
 <h2 id="pictures">Pictures</h2>
 <h3 id="a-picture-shows-as-a-faint-block">A picture shows as a faint block</h3>
 <p>The line on the block says why:</p>
@@ -179,7 +182,7 @@
 </tbody></table></div>
 <p>With Amazon Bedrock, expired temporary credentials show up as Bedrock's own error. Refresh them and ask again; Astrum re-reads profile credentials every ten minutes.</p>
 <h3 id="a-new-api-key-is-not-picked-up">A new API key is not picked up</h3>
-<p>The background server reads the environment when it starts. Run this in the shell that has the new value:</p>
+<p>The background server reads the environment when it starts. A provider it had no key for is given one by the next terminal that attaches from a shell where the variable is set; a key it already has is kept. To change one, run this in the shell that has the new value:</p>
 <pre data-lang="bash"><code>astrum reload</code></pre>
 <p>Or store the key with <code>/key</code> instead, which needs no shell setup. A key is taken from the first of these that has one: <code>api_key</code> in the config file, then the key stored with <code>/key</code>, then the environment variable. So an old <code>api_key</code> in the file wins over a new key anywhere else. <code>/key</code> alone says where each provider's key is coming from.</p>
 <h3 id="bedrock-models-are-missing-or-requests-are-refused">Bedrock models are missing, or requests are refused</h3>
@@ -197,10 +200,10 @@
 <h3 id="no-notification-when-an-agent-finishes">No notification when an agent finishes</h3>
 <p>You are told about agents in tabs you are not looking at: with a notification in iTerm2, WezTerm, Ghostty, kitty and foot, and with a bell in other terminals. The terminal is recognized from what it sets in the environment, which a connection over <code>ssh</code> may not carry. Set <code>ASTRUM_NOTIFY</code> before starting <code>astrum</code> to say which way your terminal takes: <code>osc9</code>, <code>osc99</code> or <code>osc777</code>, or <code>none</code> for the bell alone.</p>
 <h2 id="api-keys-and-passwords">API keys and passwords</h2>
-<h3 id="keys-cannot-be-stored-here">&quot;Keys cannot be stored here&quot;</h3>
-<p><code>/key</code> keeps keys in the system's password store: the macOS keychain, or on Linux the desktop's keyring, through <code>secret-tool</code> (in the package <code>libsecret-tools</code>). Without <code>secret-tool</code> there is nowhere to keep them, and on a machine with no desktop session the keyring it talks to may not be there either. Use an environment variable for the key instead (see <a href="providers.html">Providers and models</a>), or <code>api_key</code> in the config file.</p>
+<h3 id="where-key-keeps-a-key-on-a-machine-with-no-keyring">Where <code>/key</code> keeps a key on a machine with no keyring</h3>
+<p><code>/key</code> keeps keys in the system's password store: the macOS keychain, or on Linux the desktop's keyring, through <code>secret-tool</code> (in the package <code>libsecret-tools</code>). A machine reached over <code>ssh</code>, a server with no desktop and WSL have no keyring running (<code>secret-tool</code> says so: &quot;The name is not activatable&quot;), and some have no <code>secret-tool</code>. There the key is kept in <code>~/.local/share/astrum/keys.json</code>, a file only you can read, and <code>/key</code> says that is where it went. If you would rather it were in no file, use an environment variable for the key instead (see <a href="providers.html">Providers and models</a>). A keyring that is there and refuses (left locked, a prompt turned down) is an error as before: the key is not written to a file instead.</p>
 <h3 id="a-session-run-as-a-login-service-cannot-find-your-keys">A session run as a login service cannot find your keys</h3>
-<p>A server started by the <a href="login-service.html">login service</a> has only a bare environment, so the keys set in your shell's startup files are not there. Run <code>astrum reload</code> from a shell that has them, or store them with <code>/key</code>. The same bare environment is what <code>ssh</code> runs with in that session, so a key agent your shell knows of (<code>SSH_AUTH_SOCK</code>) may not be found: whatever <code>ssh</code> asks instead is shown in the pane for you to answer.</p>
+<p>A server started by the <a href="login-service.html">login service</a> has only a bare environment, so the keys set in your shell's startup files are not there. Attach from a shell that has them (a provider with no key takes it then), run <code>astrum reload</code> from one, or store them with <code>/key</code>. The same bare environment is what <code>ssh</code> runs with in that session, so a key agent your shell knows of (<code>SSH_AUTH_SOCK</code>) is not found: whatever <code>ssh</code> asks instead is shown in the pane for you to answer.</p>
 <h2 id="mcp-servers">MCP servers</h2>
 <h3 id="a-server-does-not-start">A server does not start</h3>
 <p><code>/mcp</code> lists the servers and how each is doing:</p>
@@ -261,7 +264,7 @@ env = { PATH = &quot;/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin&quot; }</cod
 <li><strong>This tab's shell is on this machine.</strong> Ports are forwarded from a <a href="other-machines.html#using-a-port-there-from-here">tab on another machine</a>, not from an <code>ssh</code> typed in an ordinary tab. There, give <code>ssh</code> its own <code>-L</code> when you run it.</li>
 </ul>
 <h3 id="ssh-behaves-differently-in-such-a-tab"><code>ssh</code> behaves differently in such a tab</h3>
-<p><code>ssh</code> is run with the environment the session server was started with, so it uses the key agent from then. Shells on the other machine belong to no one connection, so they have no agent forwarding and no X forwarding.</p>
+<p><code>ssh</code> is run with the environment the session server was started with. Its key agent is that of the terminal that attached last, if the session was started with one (see <a href="other-machines.html#things-to-know-about-tabs-on-other-machines">Tabs on other machines</a>). Shells on the other machine belong to no one connection, so they have no agent forwarding and no X forwarding.</p>
 <h2 id="where-astrum-keeps-things">Where Astrum keeps things</h2>
 <div class="table"><table>
 <thead><tr><th>What</th><th>Where</th></tr></thead>
@@ -311,7 +314,7 @@ env = { PATH = &quot;/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin&quot; }</cod
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.13.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.14.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

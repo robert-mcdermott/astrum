@@ -262,7 +262,9 @@ Paste the text as it is</code></pre>
 </ul>
 <h2 id="things-to-know-about-tabs-on-other-machines">Things to know about tabs on other machines</h2>
 <ul>
-<li><code>ssh</code> is run with the environment the session server was started with, so it uses the SSH key agent (<code>SSH_AUTH_SOCK</code>) from then. A server started as a <a href="login-service.html">login service</a> has a bare environment, without one.</li>
+<li><code>ssh</code> is run with the environment the session server was started with. A server started as a <a href="login-service.html">login service</a> has a bare environment.</li>
+<li>The SSH key agent (<code>SSH_AUTH_SOCK</code>) is not the one from when the server started. Every shell in a session, and <code>ssh</code> from it, uses <code>/tmp/astrum-&lt;uid&gt;/&lt;session&gt;.agent</code>, which Astrum points at the agent of the terminal that attached last. So after you connect again with <code>ssh -A</code>, tabs that were already open have your key again. When that terminal leaves, it is pointed at another one still attached that has an agent.</li>
+<li>A session started where there is no key agent at all (as a login service is) gives its shells none either, as before; start the session from a login that has one.</li>
 <li><code>ASTRUM_SSH</code>, set before the session starts, names a program to run in place of <code>ssh</code>. It is given the same arguments <code>ssh</code> would be: <code>-T</code>, what you typed for the machine, and the one command Astrum runs there.</li>
 <li>Shells there belong to no one connection, so they have no agent forwarding and no X forwarding.</li>
 <li>After a long absence, or when this machine was restarted, the screen and its history are shown as they now stand; pictures are not carried over then, and links lose their targets.</li>
@@ -306,7 +308,7 @@ Paste the text as it is</code></pre>
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.13.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.14.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>
