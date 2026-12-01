@@ -193,6 +193,8 @@
 <p>Astrum only takes a line it is sure about. It needs the shell integration (zsh, bash, fish), a line typed after the prompt appeared, and, for a line you edited with the cursor keys or recalled from history, a prompt that has not changed since you started typing. <kbd>Ctrl+Space</kbd> always works. <code>ask_prefix = &quot;&quot;</code> under <code>[agent]</code> turns asking from the prompt off.</p>
 <h3 id="explain-fix-and-watch-never-appear"><code>explain</code>, <code>fix</code> and <code>watch</code> never appear</h3>
 <p>They need the shell integration, which marks where each command starts and how it ended. zsh, bash and fish have it, loaded by Astrum without changing your files. A shell of another kind, or one started inside another (<code>sudo -s</code>), has none.</p>
+<h3 id="watch-is-offered-at-a-prompt-where-nothing-runs"><code>watch</code> is offered at a prompt where nothing runs</h3>
+<p>This was bash on a Linux whose own profile keeps <code>PROMPT_COMMAND</code> as an array, as a newer systemd's does. Before 0.14.1 Astrum took what such a profile runs at each prompt for a command you typed, so <code>explain</code> and <code>fix</code> never appeared either, and the agent ran its commands in a shell of its own. Upgrade with <code>astrum upgrade</code>, then open a new tab: a shell already open keeps what it loaded.</p>
 <h3 id="nothing-there-answered-after-taking-the-agent-in">&quot;Nothing there answered&quot; after taking the agent in</h3>
 <p>The shell you reached did not answer the line Astrum typed: it is not at a prompt, or it is not a shell (a database console, a pager). The line may still be sitting there; clear it with <kbd>Ctrl+U</kbd> or <kbd>Ctrl+C</kbd>. It needs bash, zsh or fish on the other side.</p>
 <h3 id="the-agent-compacts-too-early-or-too-late">The agent compacts too early or too late</h3>
@@ -314,7 +316,7 @@ env = { PATH = &quot;/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin&quot; }</cod
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.14.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.14.1 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>
