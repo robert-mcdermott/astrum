@@ -48,6 +48,18 @@
 <h1>Changelog</h1>
 <p class="doc-lede">What changed in each release of Astrum, newest first, with what to know when upgrading.</p>
 <p>Each release of Astrum is one wave of work, and its changes are listed here, newest first. The releases and their downloads are on <a href="https://github.com/robert-mcdermott/astrum/releases">GitHub</a>.</p>
+<h2 id="0-14-2-2026-12-01">0.14.2 — 2026-12-01</h2>
+<h3 id="a-tab-named-after-its-folder">A tab named after its folder</h3>
+<p>Contributed by Dirk Petersen (<a href="https://github.com/dirkpetersen">@dirkpetersen</a>), <a href="https://github.com/robert-mcdermott/astrum/pull/27">#27</a>.</p>
+<ul>
+<li>A tab names itself after the program running in it, and after its folder when nothing runs. Six tabs that each run <code>claude</code> then say <code>claude</code> six times, and nothing says which project each is in.</li>
+<li>Now tabs can be named after the folder their shell is in, also while a program runs there. It is a choice: until you make it, tabs are named as before.</li>
+<li>With the mouse: <code>≡ menu</code> → Settings → <strong>Tabs are named after</strong>. A click changes it between &quot;the program running in them&quot; and &quot;their folder&quot;, for every tab at once, and it is remembered.</li>
+<li>In the config file: <code>tab_title = &quot;folder&quot;</code>. <code>tab_title = &quot;program&quot;</code> is the default.</li>
+<li>A name you gave a tab yourself (right-click → Rename) stays what it is either way.</li>
+<li>The settings screen is one row longer for it. In a window too short to show every row, the empty line above its note now gives way to a row, so no window shows fewer of them than it did. The mouse wheel reaches the rest, as before.</li>
+<li>Before 0.14.1, bash on a Linux with a newer systemd always showed the folder, because the program was not known (see 0.14.1). This keeps that look, on purpose, for those who liked it.</li>
+</ul>
 <h2 id="0-14-1-2026-11-30">0.14.1 — 2026-11-30</h2>
 <h3 id="bash-on-a-linux-with-a-newer-systemd">bash on a Linux with a newer systemd</h3>
 <p>One fix, for bash. zsh and fish were not affected, nor was bash on a Mac.</p>
@@ -637,7 +649,7 @@
 </ul>
 <nav class="doc-pager" aria-label="The pages before and after"><a class="prev" href="manual.html"><span>Before</span>The manual page</a></nav>
 </main>
-<aside class="toc"><p class="menu-title" id="toc-title">On this page</p><nav aria-labelledby="toc-title"><ul><li><a href="#0-14-1-2026-11-30">0.14.1 — 2026-11-30</a></li><li><a href="#0-14-0-2026-11-29">0.14.0 — 2026-11-29</a></li><li><a href="#0-13-0-2026-11-18">0.13.0 — 2026-11-18</a></li><li><a href="#0-12-0-2026-11-16">0.12.0 — 2026-11-16</a></li><li><a href="#0-11-1-2026-11-16">0.11.1 — 2026-11-16</a></li><li><a href="#0-11-0-2026-11-16">0.11.0 — 2026-11-16</a></li><li><a href="#0-10-0-2026-11-15">0.10.0 — 2026-11-15</a></li><li><a href="#0-9-0-2026-11-15">0.9.0 — 2026-11-15</a></li><li><a href="#0-8-0-2026-11-15">0.8.0 — 2026-11-15</a></li><li><a href="#0-7-0-2026-11-15">0.7.0 — 2026-11-15</a></li><li><a href="#0-6-1-2026-11-14">0.6.1 — 2026-11-14</a></li><li><a href="#0-6-0-2026-11-12">0.6.0 — 2026-11-12</a></li><li><a href="#0-5-0-2026-11-11">0.5.0 — 2026-11-11</a></li><li><a href="#0-4-0-2026-11-11">0.4.0 — 2026-11-11</a></li><li><a href="#0-3-0-2026-11-11">0.3.0 — 2026-11-11</a></li><li><a href="#0-2-0-2026-11-11">0.2.0 — 2026-11-11</a></li><li><a href="#0-1-0-2026-11-10">0.1.0 — 2026-11-10</a></li></ul></nav></aside></div>
+<aside class="toc"><p class="menu-title" id="toc-title">On this page</p><nav aria-labelledby="toc-title"><ul><li><a href="#0-14-2-2026-12-01">0.14.2 — 2026-12-01</a></li><li><a href="#0-14-1-2026-11-30">0.14.1 — 2026-11-30</a></li><li><a href="#0-14-0-2026-11-29">0.14.0 — 2026-11-29</a></li><li><a href="#0-13-0-2026-11-18">0.13.0 — 2026-11-18</a></li><li><a href="#0-12-0-2026-11-16">0.12.0 — 2026-11-16</a></li><li><a href="#0-11-1-2026-11-16">0.11.1 — 2026-11-16</a></li><li><a href="#0-11-0-2026-11-16">0.11.0 — 2026-11-16</a></li><li><a href="#0-10-0-2026-11-15">0.10.0 — 2026-11-15</a></li><li><a href="#0-9-0-2026-11-15">0.9.0 — 2026-11-15</a></li><li><a href="#0-8-0-2026-11-15">0.8.0 — 2026-11-15</a></li><li><a href="#0-7-0-2026-11-15">0.7.0 — 2026-11-15</a></li><li><a href="#0-6-1-2026-11-14">0.6.1 — 2026-11-14</a></li><li><a href="#0-6-0-2026-11-12">0.6.0 — 2026-11-12</a></li><li><a href="#0-5-0-2026-11-11">0.5.0 — 2026-11-11</a></li><li><a href="#0-4-0-2026-11-11">0.4.0 — 2026-11-11</a></li><li><a href="#0-3-0-2026-11-11">0.3.0 — 2026-11-11</a></li><li><a href="#0-2-0-2026-11-11">0.2.0 — 2026-11-11</a></li><li><a href="#0-1-0-2026-11-10">0.1.0 — 2026-11-10</a></li></ul></nav></aside></div>
 <footer class="site-footer">
 <div class="container">
 <div class="footer-grid">
@@ -649,7 +661,7 @@
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.14.1 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.14.2 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>
