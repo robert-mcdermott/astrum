@@ -1,6 +1,7 @@
 //! Text layout for the agent transcript: a small Markdown renderer and a
 //! style-preserving word wrapper.
 
+use super::code;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -14,6 +15,15 @@ pub struct Styles {
     pub italic: Style,
     pub code: Style,
     pub code_block: Style,
+    /// The parts of code in a block that names its language (see `code`),
+    /// and the lines of a diff.
+    pub code_comment: Style,
+    pub code_text: Style,
+    pub code_number: Style,
+    pub code_keyword: Style,
+    pub code_added: Style,
+    pub code_removed: Style,
+    pub code_hunk: Style,
     pub heading: Style,
     pub muted: Style,
     pub bullet: Style,
@@ -288,6 +298,9 @@ pub fn markdown_rows(text: &str, st: &Styles, max: usize) -> Vec<Row> {
     let mut in_code = false;
     // How many blocks of code have begun.
     let mut blocks = 0usize;
+    // The language the block being drawn names, where its colors are known.
+    let mut lang: Option<code::Lang> = None;
+    let mut coloring = code::State::default();
     let all: Vec<&str> = text.lines().collect();
     let mut at = 0;
     while at < all.len() {
@@ -298,6 +311,8 @@ pub fn markdown_rows(text: &str, st: &Styles, max: usize) -> Vec<Row> {
             in_code = !in_code;
             if in_code {
                 blocks += 1;
+                lang = code::lang(trimmed.trim_start_matches('`'));
+                coloring = code::State::default();
             }
             continue;
         }
@@ -317,24 +332,43 @@ pub fn markdown_rows(text: &str, st: &Styles, max: usize) -> Vec<Row> {
         if in_code {
             let expanded = raw.replace('\t', "    ");
             let code = Some(blocks - 1);
+            // What each character is, where the block names a language
+            // whose colors are known; else all of it is drawn alike.
+            let kinds = lang.as_ref().map(|lang| code::kinds(&expanded, lang, &mut coloring));
+            let style_of = |i: usize| match kinds.as_ref().and_then(|k| k.get(i)) {
+                None | Some(code::Kind::Plain) => st.code_block,
+                Some(code::Kind::Comment) => st.code_comment,
+                Some(code::Kind::Text) => st.code_text,
+                Some(code::Kind::Number) => st.code_number,
+                Some(code::Kind::Keyword) => st.code_keyword,
+                Some(code::Kind::Added) => st.code_added,
+                Some(code::Kind::Removed) => st.code_removed,
+                Some(code::Kind::Hunk) => st.code_hunk,
+                Some(code::Kind::Context) => st.text,
+            };
             // Code is hard-wrapped so indentation and alignment survive.
-            let mut line = String::from("  ");
+            // (A row is its margin, then stretches of one color each.)
+            let mut spans: Vec<Span<'static>> = vec![Span::styled("  ", st.code_block)];
             let mut w = 2;
             let mut first = true;
-            for c in expanded.chars() {
+            for (i, c) in expanded.chars().enumerate() {
                 let cw = c.width().unwrap_or(0);
                 if w + cw > max.max(8) {
                     let (joins, margin) = if first { (Joins::New, 2) } else { (Joins::Tight, 4) };
-                    out.push(Row { line: Line::from(Span::styled(std::mem::take(&mut line), st.code_block)), joins, margin, code });
-                    line.push_str("    ");
+                    out.push(Row { line: Line::from(std::mem::take(&mut spans)), joins, margin, code });
+                    spans.push(Span::styled("    ", st.code_block));
                     w = 4;
                     first = false;
                 }
-                line.push(c);
+                let style = style_of(i);
+                match spans.last_mut().filter(|last| last.style == style) {
+                    Some(last) => last.content.to_mut().push(c),
+                    None => spans.push(Span::styled(c.to_string(), style)),
+                }
                 w += cw;
             }
             let (joins, margin) = if first { (Joins::New, 2) } else { (Joins::Tight, 4) };
-            out.push(Row { line: Line::from(Span::styled(line, st.code_block)), joins, margin, code });
+            out.push(Row { line: Line::from(spans), joins, margin, code });
             continue;
         }
         if trimmed.is_empty() {
@@ -701,6 +735,13 @@ mod tests {
             italic: s.add_modifier(Modifier::ITALIC),
             code: s.fg(Color::Cyan),
             code_block: s.fg(Color::Green),
+            code_comment: s.fg(Color::DarkGray),
+            code_text: s.fg(Color::Yellow),
+            code_number: s.fg(Color::Cyan),
+            code_keyword: s.fg(Color::Magenta),
+            code_added: s.fg(Color::Green),
+            code_removed: s.fg(Color::Red),
+            code_hunk: s.fg(Color::Cyan),
             heading: s.fg(Color::Magenta),
             muted: s.fg(Color::DarkGray),
             bullet: s.fg(Color::Blue),
@@ -709,6 +750,26 @@ mod tests {
 
     fn text_of(lines: &[Line]) -> Vec<String> {
         lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect()
+    }
+
+    #[test]
+    fn code_that_names_its_language_is_colored_and_not_a_character_moves() {
+        let reply = "Here:\n\n```rust\nlet n = 42; // why\n\tlet s = \"a rather long piece of text that will not fit\";\n```\n\n```\nlet n = 42; // why\n```";
+        let (st, plain) = (styles(), "Here:\n\n```\nlet n = 42; // why\n\tlet s = \"a rather long piece of text that will not fit\";\n```\n\n```\nlet n = 42; // why\n```");
+        let (colored, as_before) = (markdown_rows(reply, &st, 30), markdown_rows(plain, &st, 30));
+        // The same rows, the same text in each, the same way back out.
+        assert_eq!(colored.iter().map(Row::text).collect::<Vec<_>>(), as_before.iter().map(Row::text).collect::<Vec<_>>());
+        assert_eq!(colored.iter().map(|r| (r.joins, r.margin, r.code)).collect::<Vec<_>>(), as_before.iter().map(|r| (r.joins, r.margin, r.code)).collect::<Vec<_>>());
+        assert_eq!(code_block(reply, 0).as_deref(), Some("let n = 42; // why\n\tlet s = \"a rather long piece of text that will not fit\";"));
+        // In the block that names its language: a word, a number, a comment, each its own color.
+        let first = &colored[2].line.spans;
+        let colors: Vec<(&str, Style)> = first.iter().map(|s| (s.content.as_ref(), s.style)).collect();
+        assert_eq!(colors, [("  ", st.code_block), ("let", st.code_keyword), (" n = ", st.code_block), ("42", st.code_number), ("; ", st.code_block), ("// why", st.code_comment)]);
+        // Text folded over two rows is text on both.
+        assert!(colored[4].line.spans.iter().any(|s| s.style == st.code_text) && colored[5].line.spans.iter().any(|s| s.style == st.code_text));
+        // The block that names none is one stretch of one color, as it was.
+        let last = colored.last().unwrap();
+        assert_eq!(last.line.spans.iter().map(|s| (s.content.as_ref(), s.style)).collect::<Vec<_>>(), [("  let n = 42; // why", st.code_block)]);
     }
 
     #[test]

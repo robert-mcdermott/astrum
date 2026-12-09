@@ -55,6 +55,9 @@ pub struct SavedSession {
 pub struct SavedTab {
     #[serde(default)]
     pub name: Option<String>,
+    /// The color it was given, if it was given one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<super::TabColor>,
     pub layout: Node,
     pub focus: u64,
     #[serde(default)]
@@ -255,6 +258,7 @@ impl Server {
             .iter()
             .map(|tab| SavedTab {
                 name: tab.name.clone(),
+                color: tab.color,
                 layout: tab.panes.layout().clone(),
                 focus: tab.panes.focus,
                 zoomed: tab.panes.zoomed,
@@ -446,7 +450,7 @@ impl Server {
             let panes = Panes::restored_with(list, &tab.layout, &ids, tab.focus, tab.zoomed, tab.float.clone());
             let mut agent = AgentSession::new();
             agent.visible = tab.panel;
-            self.tabs.push(Tab { id: first, panes, name: tab.name.clone(), agent, focus: Focus::Shell, activity: false, owner: None, sized: (0, 0) });
+            self.tabs.push(Tab { id: first, panes, name: tab.name.clone(), agent, focus: Focus::Shell, activity: false, owner: None, sized: (0, 0), color: tab.color });
             if let Some(id) = &tab.conversation {
                 conversations.push((self.tabs.len() - 1, id.clone(), tab.panel));
             }
@@ -484,6 +488,7 @@ mod tests {
             active: 1,
             tabs: vec![SavedTab {
                 name: Some("build".into()),
+                color: Some(crate::server::TabColor::Green),
                 layout: Node::Split { side_by_side: true, share: 400, a: Box::new(Node::Leaf(3)), b: Box::new(Node::Leaf(7)) },
                 focus: 7,
                 zoomed: false,

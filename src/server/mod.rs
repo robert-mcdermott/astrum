@@ -161,6 +161,46 @@ pub struct Tab {
     pub owner: Option<u64>,
     /// The space the panes were last laid out in (columns, rows).
     pub sized: (u16, u16),
+    /// A color to know the tab by, if it was given one (right-click → Color…).
+    pub color: Option<TabColor>,
+}
+
+/// A color for a tab: one of the theme's own, so it sits with the rest.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TabColor {
+    Red,
+    Yellow,
+    Green,
+    Blue,
+    Accent,
+    Second,
+}
+
+impl TabColor {
+    pub const ALL: [TabColor; 6] = [TabColor::Red, TabColor::Yellow, TabColor::Green, TabColor::Blue, TabColor::Accent, TabColor::Second];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TabColor::Red => "Red",
+            TabColor::Yellow => "Yellow",
+            TabColor::Green => "Green",
+            TabColor::Blue => "Blue",
+            TabColor::Accent => "The theme's color",
+            TabColor::Second => "The theme's second color",
+        }
+    }
+
+    pub fn of(self, th: &Theme) -> ratatui::style::Color {
+        match self {
+            TabColor::Red => th.red,
+            TabColor::Yellow => th.yellow,
+            TabColor::Green => th.green,
+            TabColor::Blue => th.blue,
+            TabColor::Accent => th.accent,
+            TabColor::Second => th.accent2,
+        }
+    }
 }
 
 /// Everything clickable, recorded while drawing a frame.
@@ -422,6 +462,9 @@ pub enum MenuAction {
     Quiet,
     /// Save a tab as a layout: asks for the layout's name.
     SaveLayout(u64),
+    /// Give a tab a color: asked which, then given (or taken away).
+    TabColorMenu(u64),
+    TabColor(u64, Option<TabColor>),
     /// The floating pane: open one, make this pane it, put it back into
     /// the splits, show it or put it away.
     FloatOpen,
@@ -1775,7 +1818,7 @@ impl Server {
         let Some(pane) = self.spawn_pane(cwd, cols, rows) else { return };
         // A tab is known by the id of the pane it began with.
         let id = pane.id;
-        self.tabs.push(Tab { id, panes: panes::Panes::new(pane), name: None, agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0) });
+        self.tabs.push(Tab { id, panes: panes::Panes::new(pane), name: None, agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0), color: None });
         self.active = self.tabs.len() - 1;
         self.dirty = true;
     }
@@ -2125,9 +2168,11 @@ impl Server {
         if let Some(f) = self.tabs.get(idx).and_then(|t| t.panes.float.as_ref()).filter(|_| idx == self.active) {
             items.push((if f.shown { "Hide the floating pane" } else { "Show the floating pane" }.into(), MenuAction::FloatToggle));
         }
+        items.push(("Color…".into(), MenuAction::TabColorMenu(id)));
         items.push(("Save this tab as a layout…".into(), MenuAction::SaveLayout(id)));
         items.push(("New tab".into(), MenuAction::NewTab));
         items.push(("Close tab".into(), MenuAction::CloseTab(id)));
+        self.ui.menu_at = at;
         self.ui.overlay = Some(Overlay::Menu(Menu { at, items, selected: 0 }));
         self.dirty = true;
     }
@@ -2304,7 +2349,23 @@ impl Server {
         self.dirty = true;
         match action {
             // (A tab that has gone in the meantime: nothing to do.)
-            MenuAction::RenameTab(id) | MenuAction::MoveTab(id, _) | MenuAction::CloseTab(id) if self.tab_index(id).is_none() => {}
+            MenuAction::RenameTab(id) | MenuAction::MoveTab(id, _) | MenuAction::CloseTab(id) | MenuAction::TabColorMenu(id) | MenuAction::TabColor(id, _) if self.tab_index(id).is_none() => {}
+            // Which color: asked where the tab's menu was.
+            MenuAction::TabColorMenu(id) => {
+                let now = self.tab_index(id).and_then(|idx| self.tabs[idx].color);
+                let mut items: Vec<(String, MenuAction)> = TabColor::ALL.iter().map(|&c| (format!("{}{}", c.label(), if now == Some(c) { "  ✓" } else { "" }), MenuAction::TabColor(id, Some(c)))).collect();
+                if now.is_some() {
+                    items.push(("No color".to_string(), MenuAction::TabColor(id, None)));
+                }
+                self.ui.overlay = Some(Overlay::Menu(Menu { at: self.ui.menu_at, items, selected: 0 }));
+            }
+            MenuAction::TabColor(id, color) => {
+                if let Some(idx) = self.tab_index(id) {
+                    self.tabs[idx].color = color;
+                    // (It is kept with the session.)
+                    self.schedule_save();
+                }
+            }
             MenuAction::RenameTab(id) => {
                 let idx = self.tab_index(id).unwrap_or(0);
                 self.select_tab(idx);

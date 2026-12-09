@@ -125,7 +125,7 @@ impl Server {
                         let (cols, rows) = self.pane_size(false);
                         let Some(new) = self.spawn_running(cwd.as_deref(), cols, rows, Some(&run)) else { return refused(could_not) };
                         let id = new.id;
-                        self.tabs.push(Tab { id, panes: panes::Panes::new(new), name: None, agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0) });
+                        self.tabs.push(Tab { id, panes: panes::Panes::new(new), name: None, agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0), color: None });
                         if focus {
                             self.select_tab(self.tabs.len() - 1);
                         }

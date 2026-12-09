@@ -233,6 +233,15 @@ impl Client {
         grid.into_iter().map(|row| row.into_iter().collect::<String>().trim_end().to_string()).collect()
     }
 
+    /// How the cell at a place is drawn: its text color, and what else
+    /// it has (bold, faint and so on).
+    fn look(&self, col: usize, row: usize) -> (String, Flags) {
+        use alacritty_terminal::index::{Column, Line};
+        let s = self.screen.lock().unwrap();
+        let cell = &s.term.grid()[Line(row as i32)][Column(col)];
+        (format!("{:?}", cell.fg), cell.flags)
+    }
+
     fn text(&self) -> String {
         self.lines().join("\n")
     }
@@ -799,6 +808,87 @@ fn the_tabs_can_be_a_list_down_the_side_that_folds() {
     c.wait_until("the tab bar", |c| c.lines()[0].starts_with(" ✦  1 "));
     c.resize(120, 36);
     c.wait_until("the list again", |c| c.lines()[0].starts_with(" ✦ main ▾"));
+}
+
+#[test]
+fn the_panes_the_keyboard_is_not_in_are_dimmed_only_if_asked() {
+    let sb = Sandbox::new();
+    let c = sb.attach("main", 120, 36);
+    c.wait_for("ready$");
+    c.send(CTRL_B);
+    c.send(b"|");
+    c.wait_until("two panes", |c| c.text().matches("ready$").count() >= 2);
+    let prompts = |c: &Client| -> Vec<(usize, usize)> {
+        let row = c.lines().iter().position(|l| l.matches("ready$").count() == 2).expect("both prompts on a row");
+        let line = c.lines()[row].clone();
+        line.match_indices("ready$").map(|(byte, _)| (line[..byte].chars().count(), row)).collect()
+    };
+    let faint = |c: &Client, at: (usize, usize)| c.look(at.0, at.1).1.contains(Flags::DIM);
+    let at = prompts(&c);
+    // Not unless it is asked for: both as they always were.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!faint(&c, at[0]) && !faint(&c, at[1]), "nothing is dimmed by default");
+
+    // Settings → Dim the panes the keyboard is not in.
+    c.send(CTRL_B);
+    c.send(b".");
+    c.wait_for("Dim the panes the keyboard is not in");
+    let (col, row) = c.position_of("Dim the panes the keyboard is not in").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("it turned on", |c| c.lines().iter().any(|l| l.contains("Dim the panes") && l.trim_end().trim_end_matches('│').trim_end().ends_with("on")));
+    c.send(b"\x1b");
+    // The keyboard is in the right pane (the new one): the left is faint.
+    c.wait_until("the left pane faint", |c| !c.text().contains("╭ Settings") && faint(c, at[0]) && !faint(c, at[1]));
+    assert!(std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("dim_panes = true"));
+    // A click in the left pane: now the right one is.
+    c.click(at[0].0 + 10, at[0].1 + 3);
+    c.wait_until("the right pane faint", |c| !faint(c, at[0]) && faint(c, at[1]));
+
+    // With a theme that colors what programs print, the colors themselves go fainter.
+    sb.write_config("theme = \"astrum\"\n");
+    c.wait_for("Settings reloaded");
+    c.wait_until("the right pane in fainter colors", |c| c.look(at[0].0, at[0].1).0 != c.look(at[1].0, at[1].1).0 && !faint(c, at[1]));
+}
+
+#[test]
+fn a_tab_is_given_a_color_that_is_kept_with_the_session() {
+    let sb = Sandbox::new();
+    let mut c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    assert!(c.lines()[0].starts_with(" ✦  1 "), "{:?}", c.lines()[0]);
+    let tab = c.find_on_row(0, " 1 ").unwrap() + 1;
+    c.right_click(tab, 0);
+    c.wait_for("Color…");
+    let (col, row) = c.position_of("Color…").unwrap();
+    c.click(col + 1, row);
+    c.wait_for("The theme's second color");
+    assert!(!c.text().contains("No color"), "it has none to take away yet");
+    let (col, row) = c.position_of("Red").unwrap();
+    c.click(col + 1, row);
+    // A bar of that color where the space before the number was: nothing else moves.
+    c.wait_until("the bar", |c| c.lines()[0].starts_with(" ✦ ▎1 "));
+    let bar = c.find_on_row(0, "▎").unwrap();
+    // (Red, as the terminal's own palette has it: its color 1.)
+    assert_eq!(c.look(bar, 0).0, "Indexed(1)");
+
+    // Stopped and started again: it has its color still.
+    c.send(b"echo before-$((2+2))\r");
+    c.wait_for("before-4");
+    assert!(sb.run(&["kill", "-s", "main"]).contains("Stopped"));
+    c.wait_exit();
+    let c = sb.attach("main", 110, 30);
+    c.wait_until("the tab back with its color", |c| c.lines()[0].starts_with(" ✦ ▎1 "));
+
+    // And it can be taken away.
+    c.right_click(c.find_on_row(0, "▎1").unwrap() + 1, 0);
+    c.wait_for("Color…");
+    let (col, row) = c.position_of("Color…").unwrap();
+    c.click(col + 1, row);
+    c.wait_for("No color");
+    assert!(c.lines().iter().any(|l| l.contains("Red") && l.contains("✓")), "the one it has is marked: {}", c.text());
+    let (col, row) = c.position_of("No color").unwrap();
+    c.click(col + 1, row);
+    c.wait_until("the bar gone", |c| c.lines()[0].starts_with(" ✦  1 "));
 }
 
 #[test]

@@ -17,6 +17,7 @@ pub enum Setting {
     GitStatus,
     TabTitle,
     Tabs,
+    DimPanes,
     Model,
     Autonomy,
     AskFromShell,
@@ -34,7 +35,7 @@ pub enum Setting {
 
 /// The rows, in order, under their headings.
 pub const SECTIONS: &[(&str, &[Setting])] = &[
-    ("Looks", &[Setting::Theme, Setting::Recolor, Setting::Panel, Setting::CopyOnSelect, Setting::GitStatus, Setting::TabTitle, Setting::Tabs]),
+    ("Looks", &[Setting::Theme, Setting::Recolor, Setting::Panel, Setting::CopyOnSelect, Setting::GitStatus, Setting::TabTitle, Setting::Tabs, Setting::DimPanes]),
     (
         "Agent",
         &[Setting::Model, Setting::Autonomy, Setting::AskFromShell, Setting::PlainLanguage, Setting::Redact, Setting::AutoCompact, Setting::SaveConversations, Setting::Skills, Setting::Mcp],
@@ -68,6 +69,7 @@ impl Setting {
             Setting::GitStatus => "Show the git branch beside the folder",
             Setting::TabTitle => "Tabs are named after",
             Setting::Tabs => "Tabs are shown",
+            Setting::DimPanes => "Dim the panes the keyboard is not in",
             Setting::Model => "Model",
             Setting::Autonomy => "The agent may",
             Setting::AskFromShell => "Ask from the shell prompt with \"# question\"",
@@ -113,6 +115,7 @@ impl Server {
                 TabTitle::Program => "the program running in them".into(),
                 TabTitle::Folder => "their folder".into(),
             },
+            Setting::DimPanes => on_off(cfg.dim_panes),
             Setting::Tabs => match cfg.tabs {
                 TabsAt::Top => "in a bar along the top".into(),
                 TabsAt::Side => "in a list down the side".into(),
@@ -199,6 +202,10 @@ impl Server {
                     TabTitle::Folder => TabTitle::Program,
                 };
                 cfg.state.tab_title = Some(cfg.tab_title);
+            }
+            Setting::DimPanes => {
+                cfg.dim_panes = !cfg.dim_panes;
+                cfg.state.dim_panes = Some(cfg.dim_panes);
             }
             Setting::Tabs => {
                 cfg.tabs = match cfg.tabs {

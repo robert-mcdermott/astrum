@@ -354,6 +354,8 @@ pub struct Config {
     pub tabs: TabsAt,
     pub tabs_width: u16,
     pub tabs_folded: bool,
+    /// Draw the panes the keyboard is not in fainter.
+    pub dim_panes: bool,
     pub history: bool,
     pub history_days: u64,
     /// Where "Save this command and its output" writes. Empty: the
@@ -406,6 +408,7 @@ impl Default for Config {
             tabs: TabsAt::Top,
             tabs_width: 24,
             tabs_folded: false,
+            dim_panes: false,
             history: true,
             history_days: 90,
             save_dir: String::new(),
@@ -440,6 +443,8 @@ pub struct State {
     pub tabs: Option<TabsAt>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tabs_folded: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dim_panes: Option<bool>,
     pub restore: Option<Restore>,
     pub ask_prefix: Option<String>,
     pub natural_language: Option<bool>,
@@ -612,6 +617,9 @@ impl Config {
         }
         if let Some(v) = state.tabs_folded {
             self.tabs_folded = v;
+        }
+        if let Some(v) = state.dim_panes {
+            self.dim_panes = v;
         }
         if let Some(v) = state.restore {
             self.restore = v;
@@ -820,6 +828,7 @@ done_after_secs = 10      # a command running this long in a pane you can't see 
 tabs = "top"              # where the tabs are: "top" (a bar), or "side" (a list down the left side, with what each tab is doing; a click on its « folds it to a few columns)
 tabs_width = 24           # ...and how many columns that list takes when it is not folded
 tabs_folded = false       # ...and whether it starts folded
+dim_panes = false         # draw the panes the keyboard is not in fainter, so the one it is in stands out
 history = true            # keep the commands that are run (not their output), to find again: ≡ menu → History of commands…
 history_days = 90         # ...for this many days; 0: for good
 # save_dir = "~/Downloads" # where right-click → "Save this command and its output…" writes; unset: Downloads if there is one, else your home folder

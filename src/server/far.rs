@@ -304,7 +304,7 @@ impl Server {
         let (cols, rows) = self.pane_size(false);
         let pane = self.held_pane(&host, cols, rows, None);
         let id = pane.id;
-        self.tabs.push(Tab { id, panes: panes::Panes::new(pane), name: None, agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0) });
+        self.tabs.push(Tab { id, panes: panes::Panes::new(pane), name: None, agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0), color: None });
         self.active = self.tabs.len() - 1;
         self.dirty = true;
     }

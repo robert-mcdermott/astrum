@@ -1,6 +1,7 @@
 //! Drawing. Every frame is composed into a ratatui `Buffer`; the server then
 //! diffs it against the previous frame and ships only the changed cells.
 
+pub mod code;
 pub mod text;
 
 use crate::config::{Autonomy, TabTitle};
@@ -308,7 +309,14 @@ fn draw_tabbar(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
         };
         let start = x;
         let num_style = if is_active && !th.flat { base.fg(th.accent) } else { base };
-        x = put(buf, x, y, &format!(" {} ", i + 1), num_style, end);
+        // (A tab given a color has a bar of it where the space was.)
+        match tab.color {
+            Some(color) => {
+                x = put(buf, x, y, "▎", base.fg(color.of(th)), end);
+                x = put(buf, x, y, &format!("{} ", i + 1), num_style, end);
+            }
+            None => x = put(buf, x, y, &format!(" {} ", i + 1), num_style, end),
+        }
         if let Some((glyph, color)) = tab_marker(s, th, i, tab, is_active) {
             x = put(buf, x, y, glyph, base.fg(color), end);
             x = put(buf, x, y, " ", base, end);
@@ -448,7 +456,9 @@ fn draw_tabs_side(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &m
         let marker = tab_marker(s, th, i, tab, is_active);
         let num_style = if is_active && !th.flat { base.fg(th.accent) } else { base };
         if folded {
-            let x = put(buf, x0, y, &format!("{:>2} ", i + 1), num_style, end);
+            // (A tab given a color has its number in it.)
+            let number = tab.color.map_or(num_style, |color| base.fg(color.of(th)));
+            let x = put(buf, x0, y, &format!("{:>2} ", i + 1), number, end);
             if let Some((glyph, color)) = marker {
                 put(buf, x, y, glyph, base.fg(color), end);
             }
@@ -456,7 +466,16 @@ fn draw_tabs_side(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &m
             y += 1;
             continue;
         }
-        let mut x = put(buf, x0, y, &format!(" {} ", i + 1), num_style, end);
+        let mut x = match tab.color {
+            Some(color) => {
+                // (Down both of its rows.)
+                for row in 0..each as u16 {
+                    put(buf, x0, y + row, "▎", base.fg(color.of(th)), end);
+                }
+                put(buf, x0 + 1, y, &format!("{} ", i + 1), num_style, end)
+            }
+            None => put(buf, x0, y, &format!(" {} ", i + 1), num_style, end),
+        };
         if let Some((glyph, color)) = marker {
             x = put(buf, x, y, glyph, base.fg(color), end);
             x = put(buf, x, y, " ", base, end);
@@ -529,6 +548,34 @@ pub(crate) fn term_color(c: TermColor, th: &Theme, recolor: bool, is_fg: bool) -
 
 /// Draw the front tab's panes and the dividers between them. Returns the
 /// cursor of the pane the keyboard is in.
+/// Make what is drawn in `rect` fainter: a pane the keyboard is not in,
+/// for someone who has asked for those to be dimmed. Where the theme
+/// colors what programs print, each color goes part of the way to the
+/// background; elsewhere the terminal is asked to draw the text faint.
+/// (A picture is left as it is: the cells under it say which picture.)
+fn dim(buf: &mut Buffer, rect: Rect, th: &Theme, recolor: bool) {
+    let toward = match th.term_bg {
+        Color::Rgb(r, g, b) if recolor && !th.flat => Some((r as u16, g as u16, b as u16)),
+        _ => None,
+    };
+    let picture = crate::image::PLACEHOLDER.to_string();
+    for y in rect.y..rect.y + rect.height {
+        for x in rect.x..rect.x + rect.width {
+            let Some(cell) = buf.cell_mut((x, y)) else { continue };
+            if cell.symbol() == picture {
+                continue;
+            }
+            match (cell.fg, toward) {
+                (Color::Rgb(r, g, b), Some((br, bg, bb))) => {
+                    let mix = |c: u8, b: u16| ((c as u16 * 55 + b * 45) / 100) as u8;
+                    cell.fg = Color::Rgb(mix(r, br), mix(g, bg), mix(b, bb));
+                }
+                _ => cell.modifier.insert(Modifier::DIM),
+            }
+        }
+    }
+}
+
 fn draw_panes(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Vec<(Rect, Hit)>) -> Option<Cursor> {
     let tab = s.tab()?;
     let recolor = s.cfg.theme_terminal;
@@ -565,6 +612,9 @@ fn draw_panes(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut V
             focused = *rect;
         } else {
             draw_pane(pane, *rect, buf, th, recolor, None);
+            if s.cfg.dim_panes {
+                dim(buf, *rect, th, recolor);
+            }
             hits.push((*rect, Hit::OtherPane(*id)));
         }
     }
@@ -1404,6 +1454,13 @@ fn md_styles(th: &Theme) -> Styles {
         italic: base.add_modifier(Modifier::ITALIC),
         code: base.fg(th.accent2),
         code_block: base.fg(th.green),
+        code_comment: base.fg(th.muted).add_modifier(Modifier::ITALIC),
+        code_text: base.fg(th.yellow),
+        code_number: base.fg(th.accent2),
+        code_keyword: base.fg(th.accent),
+        code_added: base.fg(th.green),
+        code_removed: base.fg(th.red),
+        code_hunk: base.fg(th.accent2),
         heading: base.fg(th.accent).add_modifier(Modifier::BOLD),
         muted: base.fg(th.muted),
         bullet: base.fg(th.accent),

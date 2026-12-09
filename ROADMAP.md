@@ -3190,17 +3190,26 @@ window." Until now `/copy` gave the last reply whole, and that was all.
 - The agent's panel goes beside the shell by itself (`agent_panel =
   "auto"`) from 140 columns of what the list leaves, not of the window
 
-### Slice 5: looks
+### Slice 5: looks — done
 
-- [ ] **Panes the keyboard is not in can be dimmed.** Settings → Dim the
-      panes the keyboard is not in (`dim_panes = true`). Off unless set
-- [ ] **A color for a tab.** Right-click a tab → Color: one of the
-      theme's own colors, or none. Shown as a bar before the tab's
-      number, kept with the session
-- [ ] **Code in the agent's replies in color.** A block of code is no
-      longer one color throughout: comments, strings, numbers and the
-      common words of the language it names; a diff's lines by their
-      sign. Colors only: not one character moves
+- [x] **Panes the keyboard is not in can be dimmed.** Settings → Dim the
+      panes the keyboard is not in (`dim_panes = true`). Off unless set.
+      With a theme that colors what programs print, each color goes part
+      of the way to the background; with the terminal's own colors the
+      text is drawn faint. Pictures are left as they are
+- [x] **A color for a tab.** Right-click a tab → Color…: red, yellow,
+      green, blue or one of the theme's two own colors, or none. Shown as
+      a bar where the space before the tab's number was (nothing else
+      moves), in the list at the side too, and kept with the session
+- [x] **Code in the agent's replies in color.** A block of code that
+      names its language is no longer one color throughout: comments,
+      strings, numbers and the common words of the language; a diff's
+      lines by their sign; the names in JSON, YAML and TOML. Colors only:
+      not one character moves, and a block that names no language (or
+      one not known here) is drawn as it was
+- A window of settings has two rows more for these (and one for the
+  history): 21 rows of them now, which a window of fewer than 31 rows
+  goes through with `▼ more`, the wheel or the arrow keys
 
 ### Slice 6: careful machines, and a skill for other agents
 
