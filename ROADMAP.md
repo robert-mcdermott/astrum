@@ -3075,25 +3075,25 @@ of tabs at the side, dimmed panes) is off until it is asked for. What a
 session newly holds has to come through `astrum upgrade` and a restore;
 each slice says how. Developed on the `wave-15` branch.
 
-### Slice 1: text out of the agent's panel
+### Slice 1: text out of the agent's panel — done
 
 Asked for by the owner: "I can't select or copy any text in the agent
 window." Until now `/copy` gave the last reply whole, and that was all.
 
-- [ ] **Drag to select** in the panel, as in a pane: what is selected is
+- [x] **Drag to select** in the panel, as in a pane: what is selected is
       copied when the button comes up (where "Copy text as soon as it is
       selected" is on), a double-click takes a word and a triple-click a
       line, and dragging past the top or bottom scrolls
-- [ ] **What reaches the clipboard is the text, not its drawing.** A line
+- [x] **What reaches the clipboard is the text, not its drawing.** A line
       the panel folded to fit is one line again, and the panel's own
       margin is left out, so a long command pastes as one line
-- [ ] **Right-click in the panel** for a menu: copy the selection, copy
+- [x] **Right-click in the panel** for a menu: copy the selection, copy
       the reply under the pointer as the model wrote it, and, on a block
       of code or a command, copy it or type it at the prompt (typed, not
       run)
-- [ ] Each terminal attached has its own selection, as it has its own
+- [x] Each terminal attached has its own selection, as it has its own
       menus
-- [ ] Tests: a drag copies what it covers; a folded line comes back whole;
+- [x] Tests: a drag copies what it covers; a folded line comes back whole;
       a click still brings the keyboard to the panel; the wheel still
       scrolls it; a question's choices can still be clicked
 

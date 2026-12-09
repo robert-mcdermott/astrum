@@ -8,6 +8,7 @@ pub mod far;
 pub mod handover;
 mod control;
 pub mod layouts;
+mod panel_sel;
 mod places;
 pub mod files;
 pub mod ports;
@@ -394,6 +395,13 @@ pub enum MenuAction {
     FloatToggle,
     /// Move the pane the keyboard is in: the next click says where.
     MovePane,
+    /// In the agent's panel: copy what is selected; copy the reply, the
+    /// message or the command the menu was opened on; copy the block of
+    /// code it was opened on, or type it at the prompt.
+    PanelCopy,
+    PanelCopyItem,
+    PanelCopyCode,
+    PanelTypeCode,
 }
 
 /// A small menu opened at the pointer.
@@ -404,8 +412,63 @@ pub struct Menu {
     pub selected: usize,
 }
 
+/// A row of the agent's panel as it was last drawn: the item of the
+/// conversation it is of, which of that item's rows it is, the cells at
+/// its start that are not text, how wide it is, and the block of code it
+/// is in.
+#[derive(Clone, Copy, Debug)]
+pub struct PanelRow {
+    pub item: usize,
+    pub row: usize,
+    pub margin: u16,
+    pub width: u16,
+    pub code: Option<usize>,
+}
+
+/// Where the rows of a tab's conversation were last drawn, for the mouse:
+/// the column the text starts in, the row the first of them is on, and
+/// the width the text was folded to.
+#[derive(Default)]
+pub struct PanelMap {
+    pub tab: u64,
+    pub x: u16,
+    pub y: u16,
+    pub max: usize,
+    pub rows: Vec<Option<PanelRow>>,
+}
+
+/// A place in a tab's conversation as it is drawn: an item, one of its
+/// rows, and a cell of that row.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct PanelPos {
+    pub item: usize,
+    pub row: usize,
+    pub col: usize,
+}
+
+/// What is selected in the agent's panel: from where the button went down
+/// to where the pointer is. It holds for the tab and the width it was
+/// made at.
+#[derive(Clone, Debug)]
+pub struct PanelSel {
+    pub tab: u64,
+    pub max: usize,
+    pub anchor: (PanelPos, PanelPos),
+    pub head: PanelPos,
+}
+
+impl PanelSel {
+    /// Its two ends, the earlier first. (The anchor is a stretch of its
+    /// own after a double-click: a word, or a row.)
+    pub fn ordered(&self) -> (PanelPos, PanelPos) {
+        (self.anchor.0.min(self.head), self.anchor.1.max(self.head))
+    }
+}
+
 enum Drag {
     Select,
+    /// Selecting text in the agent's panel.
+    PanelSelect,
     Divider,
     Forward,
     /// Moving the divider of a split between panes.
@@ -425,6 +488,12 @@ pub struct Ui {
     menu_link: Option<crate::pane::Link>,
     /// The command the menu was opened on, where it was opened on one.
     menu_rows: Option<crate::pane::Rows>,
+    /// What the menu of the agent's panel was opened on (see `panel_sel`).
+    menu_panel: Option<panel_sel::OnPanel>,
+    /// Where the conversation was last drawn in the agent's panel, and
+    /// what is selected in it.
+    pub panel_map: std::cell::RefCell<PanelMap>,
+    pub panel_sel: Option<PanelSel>,
     /// Where the git chip was last drawn on the status bar: its menu opens
     /// above it, from the key too (the bar shows other things meanwhile).
     pub chip_at: std::cell::Cell<Option<u16>>,
@@ -460,6 +529,9 @@ impl Ui {
             link: None,
             menu_link: None,
             menu_rows: None,
+            menu_panel: None,
+            panel_map: std::cell::RefCell::new(PanelMap::default()),
+            panel_sel: None,
             chip_at: std::cell::Cell::new(None),
             watching: false,
             pointer: (0, 0),
@@ -2235,6 +2307,7 @@ impl Server {
             }
             MenuAction::FloatToggle => self.toggle_float(),
             MenuAction::MovePane => self.start_moving(),
+            MenuAction::PanelCopy | MenuAction::PanelCopyItem | MenuAction::PanelCopyCode | MenuAction::PanelTypeCode => self.panel_menu_action(action),
             MenuAction::SaveLayout(tab) => {
                 self.ui.overlay = Some(Overlay::SaveLayout { tab, text: String::new() });
                 self.dirty = true;
@@ -3402,6 +3475,7 @@ impl Server {
                                 tab.panes.focused_mut().update_selection(c, r);
                             }
                         }
+                        Drag::PanelSelect => self.panel_drag(col, row),
                         Drag::Forward => self.forward_mouse(&ev),
                         Drag::Tab(from) => {
                             // Over another tab: the carried tab takes its place.
@@ -3453,6 +3527,7 @@ impl Server {
                                 }
                             }
                         }
+                        Some(Drag::PanelSelect) => self.panel_release(),
                         Some(Drag::Forward) => self.forward_mouse(&ev),
                         _ => {}
                     }
@@ -3534,6 +3609,7 @@ impl Server {
                         let link = self.link_under(col, row);
                         self.open_pane_menu((col, row), link);
                     }
+                    Hit::Panel => self.open_panel_menu((col, row)),
                     _ => {}
                 }
             }
@@ -3592,6 +3668,8 @@ impl Server {
             }
             return;
         }
+        // What was selected in the agent's panel is let go of by a click anywhere.
+        self.ui.panel_sel = None;
         // After the prefix key, a click on the hint line does what the key would;
         // a click anywhere else lets go of the prefix and does what it always does.
         if self.ui.prefix.take().is_some() {
@@ -3701,6 +3779,8 @@ impl Server {
                 if let Some(tab) = self.tab_mut() {
                     tab.focus = Focus::Agent;
                 }
+                // On the conversation, the button also begins a selection.
+                self.panel_press(ev.column, ev.row);
             }
             Hit::Choice(i) => {
                 if let Some(tab) = self.tab_mut() {

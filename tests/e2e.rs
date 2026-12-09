@@ -3245,6 +3245,8 @@ fn mock_model() -> (u16, Arc<Mutex<Vec<String>>>) {
                 let keyed = head.to_lowercase().contains("authorization: bearer test-key-in-the-store");
                 let chunk = if body.contains("TABLE-PLEASE") {
                     r#"{"choices":[{"index":0,"delta":{"role":"assistant","content":"Two to weigh:\n\n| Country | Why consider it | Main trade-off |\n|---|---|---:|\n| **Malaysia** | Affordable food, housing and private healthcare; English widely spoken in cities | Hot, humid climate |\n| Mexico | Good value | Safety varies |\n\nVerdict: tabled."},"finish_reason":null}]}"#.to_string()
+                } else if body.contains("CODE-PLEASE") {
+                    r#"{"choices":[{"index":0,"delta":{"role":"assistant","content":"Verdict: coded.\n\nA long line: one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two.\n\n```sh\ncargo build --release --locked --target x86_64-unknown-linux-musl --features alpha,beta,gamma,delta,epsilon,zeta\n```\nShort last line."},"finish_reason":null}]}"#.to_string()
                 } else if keyed {
                     r#"{"choices":[{"index":0,"delta":{"role":"assistant","content":"Verdict: the key arrived."},"finish_reason":null}]}"#.to_string()
                 } else if let Some(scripted) = &scripted {
@@ -4677,6 +4679,60 @@ fn a_table_in_a_reply_is_drawn_as_a_table() {
     c.wait_for("Country: Malaysia");
     let screen = c.text();
     assert!(screen.contains("Main trade-off: Safety varies") && !screen.contains("┼"), "{screen}");
+}
+
+#[test]
+fn text_in_the_agents_panel_is_selected_and_copied_with_the_mouse() {
+    let (sb, _bodies) = agent_sandbox("safe");
+    let c = sb.attach("main", 100, 30);
+    c.wait_for("ready$");
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    c.send(b"TOOLCALL nothing CODE-PLEASE\r");
+    c.wait_for("Short last line.");
+    let long = "A long line: one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two.";
+    let code = "cargo build --release --locked --target x86_64-unknown-linux-musl --features alpha,beta,gamma,delta,epsilon,zeta";
+
+    // A drag over a line the panel folded: what is copied is the line, whole.
+    let (col, row) = c.position_of("A long line").unwrap();
+    let folded = c.lines()[row + 1].trim_end().chars().count();
+    assert!(c.lines()[row + 1].contains("twenty-two."), "the line is folded onto the next row: {}", c.text());
+    c.drag((col, row), (folded - 1, row + 1));
+    c.wait_until("the folded line on the clipboard, as one line", |c| on_clipboard(c, long));
+    c.wait_for("Copied");
+
+    // A double-click takes a word.
+    let (col, row) = c.position_of("Short last line.").unwrap();
+    c.click(col + 1, row);
+    c.click(col + 1, row);
+    c.wait_until("the word on the clipboard", |c| on_clipboard(c, "Short"));
+
+    // The menu of a block of code: the code as it was written, not as it
+    // is drawn (indented, and folded to fit).
+    let (col, row) = c.position_of("cargo build").unwrap();
+    c.right_click(col + 3, row);
+    c.wait_for("Copy this code");
+    assert!(c.text().contains("Copy this reply") && c.text().contains("Type it at the prompt"), "{}", c.text());
+    let (mc, mr) = c.position_of("Copy this code").unwrap();
+    c.click(mc + 2, mr);
+    c.wait_until("the code on the clipboard", |c| on_clipboard(c, code));
+
+    // Typed at the prompt, it is not run: the keyboard goes to the shell.
+    c.right_click(col + 3, row);
+    c.wait_for("Type it at the prompt");
+    let (mc, mr) = c.position_of("Type it at the prompt").unwrap();
+    c.click(mc + 2, mr);
+    c.wait_for("ready$ cargo build --release");
+    c.wait_for("SHELL");
+    assert!(!c.text().contains("command not found") && !c.text().contains("error:"), "it was not run: {}", c.text());
+    c.send(b"\x03");
+
+    // A click in the panel still brings the keyboard to it, and selects nothing.
+    let before = clipboard(&c).len();
+    let (col, row) = c.position_of("Verdict: coded.").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("AGENT");
+    assert_eq!(clipboard(&c).len(), before, "a click copies nothing");
 }
 
 #[test]

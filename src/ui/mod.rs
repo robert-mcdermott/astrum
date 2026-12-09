@@ -9,7 +9,7 @@ use crate::paths;
 use crate::server::session::{AgentSession, InputMode, Item, ToolItem, ToolState};
 use crate::keys::Action;
 use crate::server::settings::{SECTIONS, SettingsView};
-use crate::server::{Focus, Hit, Menu, OFFERED, Overlay, Picker, Server, Tab, WALKTHROUGH_STEPS, Walk};
+use crate::server::{Focus, Hit, Menu, OFFERED, Overlay, PanelMap, PanelRow, Picker, Server, Tab, WALKTHROUGH_STEPS, Walk};
 use crate::theme::Theme;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::{Color as TermColor, CursorShape, NamedColor};
@@ -1253,7 +1253,7 @@ fn md_styles(th: &Theme) -> Styles {
     }
 }
 
-fn tool_line(t: &ToolItem, th: &Theme, spinner: &str, max: usize) -> Vec<Line<'static>> {
+fn tool_rows(t: &ToolItem, th: &Theme, spinner: &str, max: usize) -> Vec<text::Row> {
     let base = Style::default().fg(th.subtext).bg(th.bg);
     let (glyph, gstyle) = match t.state {
         ToolState::Proposed => ("○", base.fg(th.muted)),
@@ -1306,15 +1306,17 @@ fn tool_line(t: &ToolItem, th: &Theme, spinner: &str, max: usize) -> Vec<Line<'s
     if let Some(code) = t.exit.filter(|c| *c != 0) {
         segs.push((format!("  exit {code}"), base.fg(th.red)));
     }
-    let mut lines = text::plain(&segs, max, 2);
+    let mut lines = text::plain_rows(&segs, max, 2);
     if !t.summary.is_empty() {
         let segs = vec![("  └ ".to_string(), base.fg(th.muted)), (t.summary.clone(), base.fg(th.muted))];
-        lines.extend(text::plain(&segs, max, 4));
+        lines.extend(text::plain_rows(&segs, max, 4));
     }
     lines
 }
 
-fn item_lines(item: &Item, th: &Theme, st: &Styles, spinner: &str, max: usize) -> Vec<Line<'static>> {
+/// An item of the conversation as the rows it is drawn in, each with what
+/// it takes to get its text back out (for selecting and copying).
+fn item_rows(item: &Item, th: &Theme, st: &Styles, spinner: &str, max: usize) -> Vec<text::Row> {
     let base = Style::default().fg(th.text).bg(th.bg);
     match item {
         Item::User(t) => {
@@ -1325,21 +1327,32 @@ fn item_lines(item: &Item, th: &Theme, st: &Styles, spinner: &str, max: usize) -
                     segs = vec![("  ".to_string(), base)];
                 }
                 segs.push((l.to_string(), base.add_modifier(Modifier::BOLD)));
-                lines.extend(text::plain(&segs, max, 2));
+                lines.extend(text::plain_rows(&segs, max, 2));
+            }
+            // (The mark before it, and the space under the mark, are not the text's.)
+            for row in &mut lines {
+                row.margin = 2;
             }
             lines
         }
-        Item::Assistant(t) => text::markdown(t, st, max),
-        Item::Tool(t) => tool_line(t, th, spinner, max),
+        Item::Assistant(t) => text::markdown_rows(t, st, max),
+        Item::Tool(t) => tool_rows(t, th, spinner, max),
         Item::Notice(t) => {
             let muted = Styles { text: st.muted, bold: st.muted.add_modifier(Modifier::BOLD), ..*st };
-            text::markdown(t, &muted, max)
+            text::markdown_rows(t, &muted, max)
         }
         Item::Error(t) => {
             let segs = vec![("✗ ".to_string(), base.fg(th.red).add_modifier(Modifier::BOLD)), (t.clone(), base.fg(th.red))];
-            text::plain(&segs, max, 2)
+            text::plain_rows(&segs, max, 2)
         }
     }
+}
+
+/// The rows an item of a tab's conversation is drawn in, at a width: what
+/// a selection in the panel is read back from.
+pub fn panel_item_rows(s: &Server, tab: &Tab, item: usize, max: usize) -> Vec<text::Row> {
+    let st = md_styles(&s.theme);
+    tab.agent.items.get(item).map(|item| item_rows(item, &s.theme, &st, SPINNER[0], max)).unwrap_or_default()
 }
 
 /// Lay the prompt text out into rows, reporting where the cursor falls.
@@ -1388,6 +1401,9 @@ fn draw_panel(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut V
     let base = Style::default().fg(th.text).bg(th.bg);
     fill(buf, area, base);
     hits.push((area, Hit::Panel));
+    // (Which rows hold what of the conversation is written down further on,
+    // if any of it is drawn.)
+    *s.ui.panel_map.borrow_mut() = PanelMap::default();
     let end = area.x + area.width;
     let spinner = SPINNER[s.ui.spinner % SPINNER.len()];
 
@@ -1691,25 +1707,31 @@ fn draw_panel(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut V
     let st = md_styles(th);
     // Build from the newest item backwards, only as far as is visible.
     let want = height + a.scroll;
-    let mut blocks: Vec<(Vec<Line<'static>>, bool)> = Vec::new();
+    let wrap_at = max.saturating_sub(1);
+    let mut blocks: Vec<(usize, Vec<text::Row>, bool)> = Vec::new();
     let mut have = 0usize;
-    for item in a.items.iter().rev() {
-        let lines = item_lines(item, th, &st, spinner, max.saturating_sub(1));
-        have += lines.len() + 1;
-        blocks.push((lines, matches!(item, Item::Tool(_))));
+    for (number, item) in a.items.iter().enumerate().rev() {
+        let rows = item_rows(item, th, &st, spinner, wrap_at);
+        have += rows.len() + 1;
+        blocks.push((number, rows, matches!(item, Item::Tool(_))));
         if have >= want + 1 {
             break;
         }
     }
-    let mut all: Vec<Line<'static>> = Vec::with_capacity(have);
+    // Each row with the item it is of and its place in it; `None` for the
+    // empty rows between items.
+    let mut all: Vec<(Line<'static>, Option<PanelRow>)> = Vec::with_capacity(have);
     let mut prev_tool = false;
-    for (i, (block, is_tool)) in blocks.into_iter().rev().enumerate() {
+    for (i, (number, block, is_tool)) in blocks.into_iter().rev().enumerate() {
         // Consecutive tool rows read as one compact list.
         if i > 0 && !(prev_tool && is_tool) {
-            all.push(Line::default());
+            all.push((Line::default(), None));
         }
         prev_tool = is_tool;
-        all.extend(block);
+        all.extend(block.into_iter().enumerate().map(|(row, r)| {
+            let at = PanelRow { item: number, row, margin: r.margin as u16, width: r.line.width() as u16, code: r.code };
+            (r.line, Some(at))
+        }));
     }
     let scroll = a.scroll.min(all.len().saturating_sub(height));
     let end_idx = all.len() - scroll;
@@ -1717,9 +1739,32 @@ fn draw_panel(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut V
     let visible = &all[start_idx..end_idx];
     // Sit the conversation at the bottom, next to the prompt.
     let y_start = bottom - visible.len() as u16;
-    for (i, line) in visible.iter().enumerate() {
-        buf.set_line(inner_x + 1, y_start + i as u16, line, inner_w.saturating_sub(1));
+    let text_x = inner_x + 1;
+    for (i, (line, _)) in visible.iter().enumerate() {
+        buf.set_line(text_x, y_start + i as u16, line, inner_w.saturating_sub(1));
     }
+    // What is selected in it, by this terminal.
+    if let Some((from, to)) = s.ui.panel_sel.as_ref().filter(|sel| sel.tab == tab.id && sel.max == wrap_at).map(|sel| sel.ordered()) {
+        for (i, (_, at)) in visible.iter().enumerate() {
+            let Some(at) = at else { continue };
+            let key = (at.item, at.row);
+            if key < (from.item, from.row) || key > (to.item, to.row) || at.width == 0 {
+                continue;
+            }
+            let first = if key == (from.item, from.row) { from.col as u16 } else { 0 }.max(at.margin);
+            let last = if key == (to.item, to.row) { to.col as u16 } else { u16::MAX }.min(at.width - 1);
+            for col in first..=last.min(inner_w.saturating_sub(2)) {
+                if first > last {
+                    break;
+                }
+                if let Some(cell) = buf.cell_mut((text_x + col, y_start + i as u16)) {
+                    let style = cell.style();
+                    cell.set_style(if th.flat { style.add_modifier(Modifier::REVERSED) } else { style.bg(th.selection).fg(if style.fg == Some(Color::Reset) { th.text } else { style.fg.unwrap_or(th.text) }) });
+                }
+            }
+        }
+    }
+    *s.ui.panel_map.borrow_mut() = PanelMap { tab: tab.id, x: text_x, y: y_start, max: wrap_at, rows: visible.iter().map(|(_, at)| *at).collect() };
     if scroll > 0 {
         let label = format!(" ↑ scrolled · {scroll} lines below ");
         let w = (width(&label) as u16).min(inner_w);
