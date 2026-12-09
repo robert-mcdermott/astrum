@@ -391,6 +391,12 @@ const COMMENT = {
   ],
 };
 
+// On a machine to be careful on, a command is asked about, autopilot or not.
+const RESTART = {
+  match: 'restart the inventory service',
+  steps: [{ say: "I'll restart it and then check that it came back.", tool: ['run_command', { command: 'systemctl restart inventory', explanation: 'Restart the inventory service.' }] }],
+};
+
 const SKILL = (name, description, body = '') => `---\nname: ${name}\ndescription: ${description}\n---\n\n${body}\n`;
 
 /// Each MCP server is started by a name on the PATH, as an installed one would be.
@@ -635,7 +641,7 @@ export const scenes = [
   {
     name: 'settings',
     cols: 104,
-    rows: 28,
+    rows: 32,
     actions: ['until:❯', ...run('git status -sb'), 'line:pytest', 'until:1 failed', ...cmd('.'), 'wait:1200'],
   },
   // The first of the cards shown the first time Astrum is used.
@@ -681,6 +687,60 @@ export const scenes = [
     cols: 144,
     rows: 36,
     actions: ['until:❯', ...newTab, ...run('cd ~/projects/website'), ...newTab, ...run('cd ~/notes'), ...cmd('1'), ...run('vim src/inventory/api.py', 1200), ...cmd('|'), 'wait:800', 'line:pytest', 'until:1 failed', ...cmd('-'), 'wait:800', 'line:serve', 'until:14:02:58', 'wait:500'],
+  },
+  // The tabs as a list down the side: what each is doing, where there is room to say it.
+  {
+    name: 'sidetabs',
+    cols: 140,
+    rows: 34,
+    autonomy: 'safe',
+    scripts: [ABOUT, FIX, BUILD, TODO],
+    config: { top: 'tabs = "side"', agent: 'allow = ["npm run build"]' },
+    actions: [
+      'until:❯',
+      ...newTab,
+      ...run('cd ~/projects/website'),
+      ...ask('build the site and tell me if it is any smaller'),
+      'until:transforming',
+      ...newTab,
+      ...run('cd ~/notes'),
+      ...ask('what is left on my todo list?'),
+      ...cmd('1'),
+      'line:pytest',
+      'until:1 failed',
+      'wait:400',
+      'key:ctrl+space',
+      'wait:500',
+      'text:why does test_reserve_more_than_available fail?',
+      'key:enter',
+      'until:Waiting for your answer',
+      'wait:800',
+    ],
+  },
+  // The commands that were run, to choose one from and type again.
+  {
+    name: 'history',
+    cols: 112,
+    rows: 24,
+    actions: ['until:❯', ...run('git status -sb'), 'line:pytest', 'until:1 failed', ...run('git log --oneline -5'), ...run('ls src/inventory'), ...run('git diff --stat'), ...run('cd ~/notes'), ...run('cat todo.md'), ...run('cd ~/projects/inventory'), ...cmd('H'), 'wait:900'],
+  },
+  // One list of everything: what the keys do, the tabs, the settings, the themes.
+  {
+    name: 'anything',
+    cols: 112,
+    rows: 26,
+    actions: ['until:❯', ...newTab, ...run('cd ~/projects/website'), ...cmd('1'), ...run('git status -sb'), 'line:pytest', 'until:1 failed', ...cmd('P'), 'wait:800', 'text:tab', 'wait:800'],
+  },
+  // A machine to be careful on: its tab marked, and the agent asking on autopilot.
+  {
+    name: 'careful',
+    cols: 120,
+    rows: 26,
+    autonomy: 'auto',
+    ...farSide,
+    scripts: [RESTART],
+    config: { top: 'careful = ["build-box"]' },
+    actions: ['until:❯', ...cmd('R'), 'until:New tab on another machine', 'text:build-box', 'key:enter', 'until:ada@build-box', 'wait:600', ...run('systemctl status inventory', 500), ...ask('restart the inventory service'), 'until:Waiting for your answer', 'wait:800'],
   },
   // Words looked for in what has scrolled by.
   {

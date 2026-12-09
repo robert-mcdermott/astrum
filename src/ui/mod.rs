@@ -382,9 +382,19 @@ fn tab_marker(s: &Server, th: &Theme, i: usize, tab: &Tab, is_active: bool) -> O
 fn tab_doing(s: &Server, th: &Theme, i: usize, tab: &Tab, room: usize) -> (String, Color) {
     use crate::server::agents_ops::{headline, Doing};
     match s.doing(i) {
-        Doing::Asks { first, .. } => return (truncate(&if first.is_empty() { "the agent asks".to_string() } else { format!("agent asks: {first}") }, room), th.yellow),
-        Doing::Working { status, .. } => return (truncate(&format!("agent: {status}"), room), th.accent2),
-        Doing::Following => return (truncate("agent: following a command", room), th.accent2),
+        // (The mark before the tab's name says that its agent asks, or
+        // is at work: this is what about. A command is itself what is
+        // asked; of a file's path the end tells most.)
+        Doing::Asks { question, first, .. } => {
+            let about = if !first.is_empty() && (question == "Run this command?" || question.starts_with("Type this")) { first } else { question };
+            let text = match about.split_once(' ') {
+                Some((verb @ ("Edit" | "Create" | "Rewrite"), path)) => format!("{verb} {}", truncate_left(path, room.saturating_sub(width(verb) + 1))),
+                _ => truncate(&about, room),
+            };
+            return (text, th.yellow);
+        }
+        Doing::Working { status, on, .. } => return (truncate(if on.is_empty() { &status } else { &on }, room), th.accent2),
+        Doing::Following => return (truncate("following a command", room), th.accent2),
         _ => {}
     }
     if let Some(said) = s.panes_say(i) {

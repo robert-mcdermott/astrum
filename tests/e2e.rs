@@ -861,6 +861,39 @@ fn the_tabs_can_be_a_list_down_the_side_that_folds() {
 }
 
 #[test]
+fn the_list_at_the_side_says_what_a_tabs_agent_asks_and_runs() {
+    let (port, _bodies) = mock_model();
+    let sb = Sandbox::new();
+    sb.write_config(&format!(
+        "tabs = \"side\"\n\n[agent]\nprovider = \"mock\"\nmodel = \"mock-model\"\nautonomy = \"ask\"\n\n[providers.mock]\nkind = \"openai\"\nbase_url = \"http://127.0.0.1:{port}/v1\"\n"
+    ));
+    let c = sb.attach("main", 120, 30);
+    c.wait_for("ready$");
+    // The line under the first tab's name, as far as the list's own edge.
+    let under = |c: &Client| -> String {
+        let rows = c.lines();
+        let at = rows.iter().position(|l| l.starts_with(" 1 ")).expect("the first tab in the list");
+        rows[at + 1].split('│').next().unwrap_or("").trim().to_string()
+    };
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+
+    // A command it asks to run: the command itself, not "Run this command?".
+    ask_for_tool(&c, "run_command", serde_json::json!({"command": "printf asked-%d 7"}));
+    c.wait_for("Run this command?");
+    c.wait_until("the command under the tab's name", |c| under(c).starts_with("printf asked-%d"));
+    assert!(c.lines().iter().any(|l| l.starts_with(" 1 ? ")), "and the mark that it asks: {}", c.text());
+    c.send(b"y");
+    c.wait_until("the answer taken", |c| !c.text().contains("Run this command?") && c.text().contains("Ask anything"));
+
+    // A file it asks to make: what is asked, with the end of the path, which is its name.
+    ask_for_tool(&c, "write_file", serde_json::json!({"path": "a-folder-with-a-long-name/of-notes/fresh.txt", "content": "hello\n"}));
+    c.wait_for("Create ");
+    c.wait_until("the file under the tab's name", |c| under(c).starts_with("Create …") && under(c).ends_with("fresh.txt?"));
+    c.send(b"n");
+}
+
+#[test]
 fn the_panes_the_keyboard_is_not_in_are_dimmed_only_if_asked() {
     let sb = Sandbox::new();
     let c = sb.attach("main", 120, 36);
@@ -7591,13 +7624,19 @@ fn a_careful_mark_is_every_sessions_and_is_not_lost_by_another_saving_or_forgett
     two.send(b"\x1b");
     two.wait_until("still careful there", |c| !c.text().contains("╭ Settings") && c.lines()[35].contains("CAREFUL"));
 
-    // Taken off in the second: off in the first as well.
+    // Taken off in the second, from the menu of a tab that is not the one
+    // in front: off in the first as well.
+    two.click(two.find_on_row(0, " 1 ").unwrap() + 1, 0);
+    two.wait_until("the first tab in front", |c| !c.lines()[35].contains("CAREFUL") && c.text().contains("ready$"));
     two.right_click(two.find_on_row(0, " 2 ").unwrap() + 1, 0);
     two.wait_for("Stop being careful on farbox");
     let (col, row) = two.position_of("Stop being careful on farbox").unwrap();
     two.click(col + 2, row);
-    two.wait_until("the second no longer careful", |c| !c.lines()[35].contains("CAREFUL"));
-    one.wait_until("nor the first", |c| !c.lines()[35].contains("CAREFUL"));
+    two.wait_for("No longer careful on farbox");
+    one.wait_until("the first no longer careful", |c| !c.lines()[35].contains("CAREFUL"));
+    two.click(two.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    two.wait_for("far$");
+    assert!(!two.lines()[35].contains("CAREFUL"), "{}", two.lines()[35]);
 }
 
 #[test]

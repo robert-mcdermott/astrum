@@ -3273,11 +3273,23 @@ window." Until now `/copy` gave the last reply whole, and that was all.
       for a command it was told to ignore (so that one is written down a
       second time, the ignored one never)
 
-### Slice 7: release prep, then the PR
+### Slice 7: release prep, then the PR — done
 
-- [ ] Version 0.15.0 and the changelog
-- [ ] The documentation, in the README and on the website
-- [ ] The pictures taken again, and the website built
+- [x] Version 0.15.0 and the changelog
+- [x] The documentation, in the README and on the website: the pages on
+      tabs and panes, the mouse and the keys, the agent, several agents,
+      scripting, settings, other machines and troubleshooting, and a new
+      page, Finding things, for the list of everything and the history
+      of commands
+- [x] The pictures taken again, and four new ones: the tabs down the
+      side, the history of commands, Find anything, and a machine to be
+      careful on. The website built
+- Writing the pages against the program turned up two things, put right:
+  the line under a tab's name in the list at the side said "agent asks:"
+  and the first line of a diff, and now says what is asked (the file, or
+  the command itself) and what the agent is running; and Be careful on
+  this machine was only on the menu of the tab in front, and is on any
+  tab's now
 
 ## Future
 

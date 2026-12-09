@@ -2192,8 +2192,8 @@ impl Server {
             items.push((if f.shown { "Hide the floating pane" } else { "Show the floating pane" }.into(), MenuAction::FloatToggle));
         }
         items.push(("Color…".into(), MenuAction::TabColorMenu(id)));
-        // (For a tab on another machine.)
-        items.extend(self.tabs.get(idx).filter(|_| idx == self.active).and_then(|tab| self.careful_menu_item(tab)));
+        // (For a tab on another machine, in front or not.)
+        items.extend(self.tabs.get(idx).and_then(|tab| self.careful_menu_item(tab)));
         items.push(("Save this tab as a layout…".into(), MenuAction::SaveLayout(id)));
         items.push(("New tab".into(), MenuAction::NewTab));
         items.push(("Close tab".into(), MenuAction::CloseTab(id)));

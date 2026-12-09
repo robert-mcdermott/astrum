@@ -55,7 +55,7 @@ Every tab, chip and button on the two bars can be clicked. Keys are shown the wa
 
 ## Your first tab
 
-Click `+` in the tab bar. A new tab opens, in the same directory as the one you were in. Click a tab to go to it, or turn the mouse wheel over the tab bar to step through them. Drag a tab along the bar to move it, and click its `✕` to close it.
+Click `+` in the tab bar. A new tab opens, in the same directory as the one you were in. Click a tab to go to it, or turn the mouse wheel over the tab bar to step through them. Drag a tab along the bar to move it, and click its `✕` to close it. If that was a slip, click `undo` on the status bar: for a minute the tab can be brought back, with everything in it still running.
 
 The keys: <kbd>Ctrl+B</kbd> <kbd>c</kbd> for a new tab, <kbd>Ctrl+B</kbd> <kbd>n</kbd> and <kbd>Ctrl+B</kbd> <kbd>p</kbd> for the next and previous one, <kbd>Ctrl+B</kbd> and a number to go straight to that tab.
 
@@ -109,6 +109,7 @@ Every tab, split, running program and line of scrollback is where you left it. A
 ## Where to go next
 
 - [Tabs and panes](tabs-and-panes.html): splits, scrollback, finding text, copying, links and pictures.
+- [Finding things](finding.html): one list that finds any action, tab or setting, and a history of the commands you ran.
 - [The mouse and the keys](mouse-and-keys.html): every click, every menu, every key, and how to change them.
 - [Sessions that come back](sessions.html): named sessions, stopping one, and what returns after a reboot.
 - [Tabs on other machines](other-machines.html): a tab on a server over your own `ssh`, whose shells stay there, and whose ports open in your browser here.
