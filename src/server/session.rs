@@ -16,6 +16,7 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("/clear", "start a new conversation"),
     ("/resume", "continue your most recent conversation"),
     ("/conversations", "browse and reopen saved conversations"),
+    ("/ran", "the commands that were run, to type one again: /ran, or /ran deploy"),
     ("/here", "work in the shell this pane has reached: over ssh, in a container, after sudo"),
     ("/mcp", "MCP servers: how each is doing, its tools and log; /mcp restart, on, off, key"),
     ("/skills", "the skills there are and where each is; /skills off, on"),
@@ -378,6 +379,17 @@ pub struct AgentSession {
     /// This turn was asked for from the git chip's "Draft a commit
     /// message": a `git commit` in it is always asked about first.
     pub commit_asked: bool,
+    /// What was attached to the question being typed, if anything was.
+    pub attached: Option<Attached>,
+}
+
+/// Text from the terminal that goes with the next question (see
+/// `server::save`).
+#[derive(Clone, Debug)]
+pub struct Attached {
+    /// What it is, in a few words, as shown above the prompt.
+    pub label: String,
+    pub text: String,
 }
 
 /// How a turn of the agent ended.
@@ -467,6 +479,7 @@ impl AgentSession {
             unseen: false,
             asked_at: None,
             commit_asked: false,
+            attached: None,
         }
     }
 

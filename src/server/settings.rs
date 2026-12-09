@@ -26,6 +26,7 @@ pub enum Setting {
     Skills,
     Mcp,
     Restore,
+    History,
     Walkthrough,
     Forget,
 }
@@ -37,7 +38,7 @@ pub const SECTIONS: &[(&str, &[Setting])] = &[
         "Agent",
         &[Setting::Model, Setting::Autonomy, Setting::AskFromShell, Setting::PlainLanguage, Setting::Redact, Setting::AutoCompact, Setting::SaveConversations, Setting::Skills, Setting::Mcp],
     ),
-    ("Sessions", &[Setting::Restore]),
+    ("Sessions", &[Setting::Restore, Setting::History]),
     ("More", &[Setting::Walkthrough, Setting::Forget]),
 ];
 
@@ -75,6 +76,7 @@ impl Setting {
             Setting::Skills => "Skills",
             Setting::Mcp => "MCP servers",
             Setting::Restore => "A stopped session comes back with",
+            Setting::History => "Keep a history of commands",
             Setting::Walkthrough => "Show the walkthrough",
             Setting::Forget => "Forget the choices made here",
         }
@@ -126,6 +128,7 @@ impl Server {
                 Restore::Layout => "its tabs only".into(),
                 Restore::Off => "nothing".into(),
             },
+            Setting::History => on_off(cfg.history),
             Setting::Skills => self.skills_summary(),
             Setting::Mcp => self.mcp_summary(),
             Setting::Walkthrough | Setting::Forget => String::new(),
@@ -214,6 +217,10 @@ impl Server {
             Setting::SaveConversations => {
                 cfg.agent.save_conversations = !cfg.agent.save_conversations;
                 cfg.state.save_conversations = Some(cfg.agent.save_conversations);
+            }
+            Setting::History => {
+                cfg.history = !cfg.history;
+                cfg.state.history = Some(cfg.history);
             }
             Setting::Restore => {
                 let order = [Restore::All, Restore::Layout, Restore::Off];

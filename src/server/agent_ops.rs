@@ -55,6 +55,7 @@ fn tool_target(call: &ToolCall) -> String {
     match call.name.as_str() {
         "run_command" => call.str_arg("command").unwrap_or_default().to_string(),
         "read_file" | "write_file" | "edit_file" => call.str_arg("path").unwrap_or_default().to_string(),
+        "search_history" => call.str_arg("query").unwrap_or_default().to_string(),
         "find_files" | "search_files" => {
             let pattern = call.str_arg("pattern").unwrap_or_default();
             match call.str_arg("path").filter(|p| !p.is_empty() && *p != ".") {
@@ -402,6 +403,8 @@ impl Server {
             KeyCode::Right => a.input.right(),
             KeyCode::Home => a.input.home(),
             KeyCode::End => a.input.end(),
+            // With nothing typed, what was attached to the prompt is taken off.
+            KeyCode::Backspace if a.input.is_empty() && a.attached.is_some() && a.mode == InputMode::Prompt => a.attached = None,
             // Take the last waiting message back to change it.
             KeyCode::Backspace if a.input.is_empty() && !a.queued.is_empty() => {
                 let text = a.queued.pop().unwrap_or_default();
@@ -494,6 +497,30 @@ impl Server {
                 bytes.push(b'\r');
                 pane.write(bytes);
                 tab.agent.prompts.push(text);
+            }
+            return;
+        }
+        // What was attached from the terminal goes with the question.
+        if let Some(attached) = a.attached.take() {
+            if self.cfg.providers.get(&self.cfg.agent.provider).filter(|_| !self.cfg.agent.model.is_empty()).is_none() {
+                let a = &mut self.tabs[idx].agent;
+                a.attached = Some(attached);
+                a.input.set(&text);
+                self.open_model_picker();
+                self.toast("Pick a model first, then press Enter again to send");
+                return;
+            }
+            let body = tools::clip_for_model(&self.scrubbed(&attached.text));
+            let sent = format!("{text}\n\n<attached from=\"the user's terminal\" what=\"{}\">\n{body}\n</attached>", attached.label.replace('"', "'"));
+            let a = &mut self.tabs[idx].agent;
+            if a.prompts.last() != Some(&text) {
+                a.prompts.push(text.clone());
+            }
+            if a.busy {
+                a.queued.push(sent);
+                a.scroll = 0;
+            } else {
+                self.start_turn_as(idx, format!("{text}\n\n❏ {}", attached.label), sent);
             }
             return;
         }
@@ -643,6 +670,7 @@ impl Server {
             }
             "resume" | "continue" => self.resume(idx, arg),
             "conversations" | "history" => self.open_conversation_picker(idx),
+            "ran" | "commands" => self.open_history(arg),
             "copy" => {
                 let last = self.tabs[idx].agent.items.iter().rev().find_map(|i| match i {
                     Item::Assistant(t) if !t.trim().is_empty() => Some(t.clone()),
@@ -956,7 +984,7 @@ impl Server {
     }
 
     /// Text collected for the model, without the secrets in it.
-    fn scrubbed(&self, text: &str) -> String {
+    pub(super) fn scrubbed(&self, text: &str) -> String {
         match self.known_secrets() {
             Some(known) => crate::agent::redact::scrub(text, &known).0,
             None => text.to_string(),
@@ -1711,6 +1739,11 @@ impl Server {
         let unreachable = self.work_place(idx).err();
         let tab = &mut self.tabs[idx];
         match call.name.as_str() {
+            // (Looking never needs permission.)
+            "search_history" => {
+                let content = tools::clip_for_model(&self.history_for_agent(&call));
+                let _ = reply.send(ToolReply::Result { content, is_error: false });
+            }
             "read_terminal" => {
                 let lines = call.u64_arg("lines").unwrap_or(80).clamp(1, 1000) as usize;
                 let text = tab.panes.agent_mut().recent_text(lines);

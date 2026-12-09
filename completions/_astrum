@@ -19,6 +19,7 @@ _astrum() {
         'kill:stop a session and close its shells'
         'config:show where the config file is'
         'themes:list the color themes'
+        'history:the commands that were run, the newest last'
         'keys:list what the keys do, with the keys each has now'
         'reload:have a running session read its settings and keys again'
         'upgrade:move a running session onto this astrum, keeping everything running'
@@ -57,6 +58,9 @@ _astrum() {
                     ;;
                 themes)
                     _arguments '--json[their colors as well, as JSON]'
+                    ;;
+                history)
+                    _arguments '--forget[delete the history]' '(-n --number)'{-n,--number}'[how many to print]:number:' '*:words:'
                     ;;
                 keys)
                     _arguments '--json[as JSON]'

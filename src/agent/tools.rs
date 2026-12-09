@@ -70,6 +70,21 @@ pub fn specs() -> Vec<ToolSpec> {
             }),
         },
         ToolSpec {
+            name: Cow::Borrowed("search_history"),
+            description: Cow::Borrowed("Search the commands the user has run in their terminals before, in this session and earlier ones: each with when it ran, the folder, how it ended and how long it took. Not their output. Use it for questions like \"what did I run to deploy last time?\" or \"which command failed yesterday?\". Give no query to see the most recent."),
+            schema: json!({
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Words that must all be in the command line, in any order."},
+                    "folder": {"type": "string", "description": "Only commands run in this folder or below it (an absolute path)."},
+                    "machine": {"type": "string", "description": "Only commands run on this other machine (part of its name)."},
+                    "failed": {"type": "boolean", "description": "Only commands that failed."},
+                    "days": {"type": "integer", "description": "Only commands from the last this many days."},
+                    "limit": {"type": "integer", "description": "How many to return (default 20, max 100)."}
+                }
+            }),
+        },
+        ToolSpec {
             name: Cow::Borrowed("read_file"),
             description: Cow::Borrowed("Read a text file. Paths may be absolute, relative to the terminal's working directory, or start with ~. Output lines are numbered."),
             schema: json!({
@@ -165,7 +180,7 @@ pub fn validate(call: &ToolCall, mcp: &std::collections::HashMap<String, Value>)
         "find_files" | "search_files" => &["pattern"],
         "write_file" => &["path", "content"],
         "edit_file" => &["path", "old_text", "new_text"],
-        "command_status" | "send_input" | "read_terminal" => &[],
+        "command_status" | "send_input" | "read_terminal" | "search_history" => &[],
         "use_skill" => &["name"],
         other => return Err(format!("Unknown tool `{other}`.")),
     };

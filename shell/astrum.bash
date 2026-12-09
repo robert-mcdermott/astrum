@@ -51,7 +51,13 @@ _astrum_preexec() {
   local cmd
   local n=""
   cmd=$(HISTTIMEFORMAT='' builtin history 1)
-  if [[ "$cmd" =~ ^[[:space:]]*([0-9]+)[[:space:]]*(.*)$ ]]; then n="${BASH_REMATCH[1]}"; cmd="${BASH_REMATCH[2]}"; fi
+  # (A line typed with a space in front is told with that space: it is one
+  # not to be remembered. `history` prints the number, a mark, a space,
+  # then the line as it was typed.)
+  local aside=""
+  local spaced='^[[:space:]]*[0-9]+[* ] [[:space:]]'
+  [[ "$cmd" =~ $spaced ]] && aside=" "
+  if [[ "$cmd" =~ ^[[:space:]]*([0-9]+)[[:space:]]*(.*)$ ]]; then n="${BASH_REMATCH[1]}"; cmd="$aside${BASH_REMATCH[2]}"; fi
   # Not added to the history: typed with a space in front (ignorespace), or
   # with history off. Then the line is not known. (The same line as the one
   # before, which ignoredups keeps once, is that one.)

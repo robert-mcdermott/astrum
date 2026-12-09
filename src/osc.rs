@@ -17,7 +17,9 @@ pub enum Mark {
     /// The shell is about to draw a prompt (OSC 133;A).
     PromptStart,
     /// A command line was accepted and its output begins (OSC 133;C).
-    OutputStart { cmd: Option<String> },
+    /// `aside`: the line was typed with a space in front, as is done for
+    /// what is not to be remembered.
+    OutputStart { cmd: Option<String>, aside: bool },
     /// The command finished (OSC 133;D[;exit]).
     CmdEnd { exit: Option<i32>, output: Option<Capture> },
     /// Working directory changed (OSC 7).
@@ -235,9 +237,11 @@ impl Scanner {
             let mark = match kind {
                 "A" => Mark::PromptStart,
                 "C" => {
-                    let cmd = arg.and_then(|a| a.strip_prefix("cmd=")).map(|c| c.trim().to_string());
+                    let typed = arg.and_then(|a| a.strip_prefix("cmd="));
+                    let aside = typed.is_some_and(|c| c.starts_with([' ', '\t']));
+                    let cmd = typed.map(|c| c.trim().to_string());
                     self.capture = Some(Capture::default());
-                    Mark::OutputStart { cmd }
+                    Mark::OutputStart { cmd, aside }
                 }
                 "D" => {
                     let exit = arg.and_then(|a| a.split(';').next()).and_then(|a| a.trim().parse().ok());
@@ -390,7 +394,10 @@ mod tests {
     fn marks_and_capture() {
         let m = run(&[b"\x1b]133;A\x07$ ls\r\n\x1b]133;C;cmd=ls -la\x07a.txt\r\nb.txt\r\n\x1b]133;D;0\x07\x1b]133;A\x07"]);
         assert_eq!(m[0], Mark::PromptStart);
-        assert_eq!(m[1], Mark::OutputStart { cmd: Some("ls -la".into()) });
+        assert_eq!(m[1], Mark::OutputStart { cmd: Some("ls -la".into()), aside: false });
+        // A line typed with a space in front is known as one.
+        let spaced = run(&[b"\x1b]133;A\x07\x1b]133;C;cmd= export KEY=1\x07\x1b]133;D;0\x07"]);
+        assert_eq!(spaced[1], Mark::OutputStart { cmd: Some("export KEY=1".into()), aside: true });
         match &m[2] {
             Mark::CmdEnd { exit, output } => {
                 assert_eq!(*exit, Some(0));
@@ -444,7 +451,7 @@ mod tests {
         assert!(marks.is_empty());
         s.feed(b"\x1b]133;A;k=s3cret\x07\x1b]133;C;k=s3cret;cmd=echo a;b\x07x\x1b]133;D;k=s3cret;3\x07", &mut marks);
         assert_eq!(marks[0], Mark::PromptStart);
-        assert_eq!(marks[1], Mark::OutputStart { cmd: Some("echo a;b".into()) });
+        assert_eq!(marks[1], Mark::OutputStart { cmd: Some("echo a;b".into()), aside: false });
         assert!(matches!(&marks[2], Mark::CmdEnd { exit: Some(3), .. }));
     }
 

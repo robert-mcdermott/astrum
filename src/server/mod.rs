@@ -5,6 +5,8 @@
 
 mod agent_ops;
 mod closed;
+mod history_ops;
+mod save;
 pub mod far;
 pub mod handover;
 mod control;
@@ -86,6 +88,9 @@ pub const OFFERED: &[(Action, &str, &str)] = &[
     (Action::Effort, "effort", "How hard the model thinks"),
     (Action::Theme, "theme", "Choose a theme"),
     (Action::Settings, "settings", "Settings"),
+    // (With no short name: not on the hint line, which is as long as it
+    // was. The menu has them, and their keys.)
+    (Action::History, "", "History of commands…"),
     (Action::UndoClose, "undo close", "Bring back what was closed"),
     (Action::Detach, "detach", "Detach (keep everything running)"),
     (Action::Help, "help", "Help"),
@@ -195,6 +200,10 @@ pub enum Hit {
     RunAgain,
     /// Bring back the tab or pane that was closed last.
     Undo,
+    /// Take off what was attached to the agent's prompt.
+    Unattach,
+    /// On through the settings, in a window too short to show them all.
+    SettingsMore(bool),
     /// The git branch and what has changed, on the status bar: its menu.
     Git,
     /// The floating pane's frame, its title (to move it by), its corner
@@ -248,6 +257,8 @@ pub enum PickerKind {
     Mcp,
     Skills,
     Layout,
+    /// The commands that were run: choosing one types it at the prompt.
+    History,
 }
 
 const CONVERSATIONS_NOTE: &str = "Type to filter · Enter to open · Del to delete · Esc to cancel";
@@ -375,6 +386,14 @@ pub enum MenuAction {
     /// Copy what the command the menu was opened on printed; with its
     /// command line, if true.
     CopyOutput(bool),
+    /// Put the pane's selection, or the command the menu was opened on,
+    /// to the agent with a question (see `save`).
+    AskSelection,
+    AskCommand,
+    /// Write the command and what it printed to a file: asked how, then
+    /// done (as a web page, or as text).
+    SaveCommand,
+    SaveAs(bool),
     /// Go to the prompt before (true) or after the one in view.
     Prompt(bool),
     /// Open the pane's history in the editor.
@@ -492,6 +511,8 @@ pub struct Ui {
     menu_link: Option<crate::pane::Link>,
     /// The command the menu was opened on, where it was opened on one.
     menu_rows: Option<crate::pane::Rows>,
+    /// Where the pane's menu was opened, for one that opens from it.
+    menu_at: (u16, u16),
     /// What the menu of the agent's panel was opened on (see `panel_sel`).
     menu_panel: Option<panel_sel::OnPanel>,
     /// Where the conversation was last drawn in the agent's panel, and
@@ -533,6 +554,7 @@ impl Ui {
             link: None,
             menu_link: None,
             menu_rows: None,
+            menu_at: (0, 0),
             menu_panel: None,
             panel_map: std::cell::RefCell::new(PanelMap::default()),
             panel_sel: None,
@@ -850,6 +872,11 @@ pub async fn serve(session: String, service: bool, take: Option<String>) -> Resu
         eprintln!("astrum: config: {w}");
     }
 
+    // So is what is too old of the history of commands.
+    if cfg.history && cfg.history_days > 0 {
+        let days = cfg.history_days;
+        tokio::task::spawn_blocking(move || crate::history::prune(days));
+    }
     // Saved conversations nobody has used for a long time are cleared out.
     let keep_days = cfg.agent.keep_conversations_days;
     if keep_days > 0 {
@@ -2111,9 +2138,14 @@ impl Server {
         }
         // On a command that has ended: what it printed.
         let rows = pane.command_at(at.0.saturating_sub(rect.x), at.1.saturating_sub(rect.y)).filter(|r| r.end.is_some());
+        if pane.selection_text().is_some() {
+            items.push(("Ask the agent about the selection".to_string(), MenuAction::AskSelection));
+        }
         if rows.is_some() {
             items.push(("Copy this command's output".to_string(), MenuAction::CopyOutput(false)));
             items.push(("Copy it with the command".to_string(), MenuAction::CopyOutput(true)));
+            items.push(("Ask the agent about this command".to_string(), MenuAction::AskCommand));
+            items.push(("Save this command and its output…".to_string(), MenuAction::SaveCommand));
         }
         // (Only where the terminal that asked can read its clipboard.)
         if self.clients.iter().any(|c| Some(c.id) == self.lead && c.attached && c.pastes) {
@@ -2155,6 +2187,7 @@ impl Server {
         items.push((if tab.panes.len() > 1 { "Close pane" } else { "Close tab" }.into(), MenuAction::ClosePane));
         self.ui.menu_link = link;
         self.ui.menu_rows = rows;
+        self.ui.menu_at = at;
         self.ui.overlay = Some(Overlay::Menu(Menu { at, items, selected: 0 }));
         self.dirty = true;
     }
@@ -2294,6 +2327,19 @@ impl Server {
             MenuAction::CopyOutput(with) => {
                 if let Some(rows) = self.ui.menu_rows.take() {
                     self.copy_output(&rows, with);
+                }
+            }
+            MenuAction::AskSelection => self.ask_about_selection(),
+            MenuAction::AskCommand => {
+                if let Some(rows) = self.ui.menu_rows.take() {
+                    self.ask_about_command(&rows);
+                }
+            }
+            // (Which kind of file is asked next: the command is kept for it.)
+            MenuAction::SaveCommand => self.open_save_menu(),
+            MenuAction::SaveAs(html) => {
+                if let Some(rows) = self.ui.menu_rows.take() {
+                    self.save_command(&rows, html);
                 }
             }
             MenuAction::Prompt(older) => self.to_prompt(older),
@@ -2460,6 +2506,7 @@ impl Server {
                     if !shown {
                         self.tabs[idx].activity = true;
                     }
+                    self.record_command(idx, pane_id, &block);
                     self.pane_finished(idx, pane_id, &block);
                     if agents {
                         self.agent_command_finished(idx, block);
@@ -2917,6 +2964,7 @@ impl Server {
             Action::Zoom => self.toggle_zoom(),
             Action::Close => self.close_pane(),
             Action::UndoClose => self.undo_close(),
+            Action::History => self.open_history(""),
             Action::MoveTabLeft => self.move_tab(self.active, self.active.saturating_sub(1)),
             Action::MoveTabRight => self.move_tab(self.active, (self.active + 1).min(n - 1)),
             Action::Detach => self.detach_client(client, "detached"),
@@ -3278,6 +3326,11 @@ impl Server {
                     self.layout_picked(&name);
                 }
             }
+            PickerKind::History => {
+                if let Some(cmd) = chosen {
+                    self.type_at_prompt(&cmd);
+                }
+            }
         }
     }
 
@@ -3597,7 +3650,7 @@ impl Server {
                     }
                     // The wheel goes through the settings a row at a time,
                     // which brings into view what a short window cuts off.
-                    Hit::Setting(_) | Hit::SettingsClose | Hit::Overlay if matches!(self.ui.overlay, Some(Overlay::Settings(_))) => {
+                    Hit::Setting(_) | Hit::SettingsClose | Hit::SettingsMore(_) | Hit::Overlay if matches!(self.ui.overlay, Some(Overlay::Settings(_))) => {
                         let rows = settings::rows().len().max(1);
                         if let Some(Overlay::Settings(view)) = &mut self.ui.overlay {
                             view.selected = if up { view.selected.saturating_sub(1) } else { (view.selected + 1).min(rows - 1) };
@@ -3696,7 +3749,7 @@ impl Server {
 
     fn on_click(&mut self, ev: MouseEvent, rect: Rect, hit: Hit) {
         // Clicking outside a menu closes it.
-        if self.ui.overlay.is_some() && !matches!(hit, Hit::PickerItem(_) | Hit::MenuItem(_) | Hit::Overlay | Hit::Setting(_) | Hit::SettingsClose | Hit::Walk(_) | Hit::AgentRow(_) | Hit::PaneRow(..) | Hit::AgentYes(..) | Hit::Session(_) | Hit::SessionStop(_) | Hit::SessionYes | Hit::SessionNo) {
+        if self.ui.overlay.is_some() && !matches!(hit, Hit::PickerItem(_) | Hit::MenuItem(_) | Hit::Overlay | Hit::Setting(_) | Hit::SettingsClose | Hit::SettingsMore(_) | Hit::Walk(_) | Hit::AgentRow(_) | Hit::PaneRow(..) | Hit::AgentYes(..) | Hit::Session(_) | Hit::SessionStop(_) | Hit::SessionYes | Hit::SessionNo) {
             match &self.ui.overlay {
                 Some(Overlay::Picker(_)) => self.close_picker(false),
                 _ => self.close_overlay(),
@@ -3739,6 +3792,14 @@ impl Server {
             Hit::Menu => self.open_main_menu(ev.column),
             Hit::Setting(row) => self.settings_click(row),
             Hit::SettingsClose => self.ui.overlay = None,
+            // More of the settings than a short window shows: to the last
+            // of them, or back to the first, which brings the rest in sight.
+            Hit::SettingsMore(down) => {
+                let rows = settings::rows().len().max(1);
+                if let Some(Overlay::Settings(view)) = &mut self.ui.overlay {
+                    view.selected = if down { rows - 1 } else { 0 };
+                }
+            }
             Hit::Walk(button) => self.walk(button),
             Hit::FindBox | Hit::FindOlder | Hit::FindNewer | Hit::CopyClose => {
                 let Some(tab) = self.tab_mut() else { return };
@@ -3769,6 +3830,7 @@ impl Server {
             }
             Hit::RunAgain => self.run_again(),
             Hit::Undo => self.undo_close(),
+            Hit::Unattach => self.unattach(),
             Hit::Git => self.open_git_menu(ev.column),
             Hit::Upgrade => {
                 if let Some((version, _)) = self.newer_installed() {

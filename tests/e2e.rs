@@ -507,6 +507,173 @@ fn what_was_closed_is_ended_when_its_time_is_up_or_at_once_if_so_set() {
 }
 
 #[test]
+fn commands_are_kept_from_session_to_session_and_typed_again_from_the_list() {
+    let sb = Sandbox::new();
+    let mut c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    c.send(b"echo kept-$((40+2))\r");
+    c.wait_for("kept-42");
+    c.send(b"ls /no/such/place-$((1+1))\r");
+    c.wait_for("place-2");
+    // A line with a space in front is not one to remember; a key in a line is taken out.
+    c.send(b" echo aside-$((5+5))\r");
+    c.wait_for("aside-10");
+    c.send(b"export DEPLOY_TOKEN=abcd1234efgh5678ijkl; echo exported-$((3+3))\r");
+    c.wait_for("exported-6");
+    c.wait_for("ready$");
+
+    let listed = sb.run(&["history"]);
+    assert!(listed.contains("echo kept-$((40+2))") && listed.contains("ls /no/such/place") && listed.contains("exit "), "{listed}");
+    assert!(!listed.contains("aside"), "typed with a space in front: {listed}");
+    assert!(listed.contains("export DEPLOY_TOKEN=") && !listed.contains("abcd1234efgh5678ijkl"), "{listed}");
+    assert!(sb.run(&["history", "KEPT"]).contains("kept-") && !sb.run(&["history", "KEPT"]).contains("place"));
+    // Only its owner reads it.
+    use std::os::unix::fs::PermissionsExt;
+    let file = sb.root.join("home/.local/share/astrum/history/commands.jsonl");
+    assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    // Stop the session: what was run is still known to the next one.
+    sb.run(&["kill", "-s", "main", "--forget"]);
+    c.wait_exit();
+
+    let c = sb.attach("other", 110, 30);
+    c.wait_for("ready$");
+    // The menu, with the mouse: the list, the newest first.
+    c.send(CTRL_B);
+    c.send(b" ");
+    c.wait_for("History of commands");
+    let (col, row) = c.position_of("History of commands").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("without running it");
+    assert!(c.text().contains("echo kept-$((40+2))") && c.text().contains("exit "), "{}", c.text());
+    // Typing narrows it; Enter types the command at the prompt, and does not run it.
+    c.send(b"kept");
+    c.wait_until("the list narrowed", |c| !c.text().contains("/no/such/place"));
+    c.send(b"\r");
+    c.wait_until("the command at the prompt", |c| c.lines().iter().any(|l| l.contains("ready$ echo kept-$((40+2))")));
+    assert!(!c.text().contains("kept-42"), "it was not run: {}", c.text());
+    c.send(b"\r");
+    c.wait_for("kept-42");
+
+    // `astrum history --forget` deletes it; with `history = false` nothing more is kept.
+    assert!(sb.run(&["history", "--forget"]).contains("deleted"));
+    assert!(sb.run(&["history"]).contains("No commands are kept yet"));
+    sb.write_config("history = false\n");
+    c.wait_for("Settings reloaded");
+    c.send(b"echo unkept-$((6+1))\r");
+    c.wait_for("unkept-7");
+    c.wait_for("ready$");
+    assert!(sb.run(&["history"]).contains("No commands are kept yet"));
+    c.send(CTRL_B);
+    c.send(b"H");
+    c.wait_for("No history of commands is kept");
+}
+
+#[test]
+fn the_agent_searches_the_history_of_commands_without_asking() {
+    let (sb, bodies) = agent_sandbox("ask");
+    let c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    c.send(b"echo deploy-$((7+7)) production\r");
+    c.wait_for("deploy-14");
+    c.send(b"echo other-$((1+2))\r");
+    c.wait_for("other-3");
+    c.wait_for("ready$");
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    ask_for_tool(&c, "search_history", serde_json::json!({"query": "deploy production"}));
+    c.wait_for("Verdict: the tool answered.");
+    assert!(c.text().contains("Searched the history of commands") && !c.text().contains("Run this command?"), "{}", c.text());
+    let found = tool_result_in(&bodies.lock().unwrap()[1]);
+    assert!(found.starts_with("1 command, the newest first") && found.contains("echo deploy-$((7+7)) production") && !found.contains("other-"), "{found}");
+}
+
+#[test]
+fn a_command_and_what_it_printed_is_saved_to_a_file_or_put_to_the_agent() {
+    let (sb, bodies) = agent_sandbox("ask");
+    let home = sb.root.join("home");
+    let c = sb.attach("main", 120, 30);
+    c.wait_for("ready$");
+    c.send(b"printf '\\033[1;31mfailed-%d\\033[0m plain\\n' $((3+4)); echo DEPLOY_TOKEN=abcd1234efgh5678ijkl\r");
+    c.wait_for("failed-7 plain");
+    c.wait_until("the prompt again", |c| c.text().matches("ready$").count() >= 2);
+    let (col, row) = c.position_of("failed-7").unwrap();
+
+    // Right-click on what it printed → saved as a web page, in the home
+    // folder where there is no Downloads: the colors kept, the secret not.
+    c.right_click(col + 2, row);
+    c.wait_for("Save this command and its output");
+    let (x, y) = c.position_of("Save this command and its output").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Save it as a web page");
+    let (x, y) = c.position_of("Save it as a web page").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Saved to ~/astrum-printf");
+    let saved = |dir: &std::path::Path, ext: &str| std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == ext) && p.file_name().unwrap().to_string_lossy().starts_with("astrum-printf"));
+    let page = saved(&home, "html").expect("a web page in the home folder");
+    let html = std::fs::read_to_string(&page).unwrap();
+    assert!(html.contains("font-weight:700;\">failed-7</span> plain") && html.contains("color:"), "{html}");
+    assert!(html.contains("ready$ printf") && html.contains("DEPLOY_TOKEN=") && !html.contains("abcd1234efgh5678ijkl"), "{html}");
+    assert!(clipboard(&c).iter().any(|t| *t == page.to_string_lossy()), "its path is copied: {:?}", clipboard(&c));
+
+    // As text, into Downloads now that there is one.
+    std::fs::create_dir_all(home.join("Downloads")).unwrap();
+    c.right_click(col + 2, row);
+    c.wait_for("Save this command and its output");
+    let (x, y) = c.position_of("Save this command and its output").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Save it as text");
+    let (x, y) = c.position_of("Save it as text").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Saved to ~/Downloads/astrum-printf");
+    let text = std::fs::read_to_string(saved(&home.join("Downloads"), "txt").expect("a text file in Downloads")).unwrap();
+    assert!(text.starts_with("ready$ printf") && text.contains("\nfailed-7 plain\n") && !text.contains("abcd1234efgh5678ijkl"), "{text}");
+
+    // Ask the agent about this command: it is attached above the prompt,
+    // and goes with the question.
+    c.right_click(col + 2, row);
+    c.wait_for("Ask the agent about this command");
+    let (x, y) = c.position_of("Ask the agent about this command").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("AGENT");
+    c.wait_for("and what it printed (2 lines)");
+    // The ✕ takes it off again; so does Backspace with nothing typed.
+    let (x, y) = c.position_of("and what it printed (2 lines)").unwrap();
+    let close = c.lines()[y].chars().skip(x).position(|ch| ch == '✕').unwrap() + x;
+    c.click(close, y);
+    c.wait_until("it taken off", |c| !c.text().contains("and what it printed (2 lines)"));
+    assert_eq!(bodies.lock().unwrap().len(), 0, "nothing was sent");
+
+    // A selection, by the same road.
+    c.send(CTRL_SPACE);
+    c.wait_for("SHELL");
+    let (col, row) = c.position_of("failed-7").unwrap();
+    c.drag((col, row), (col + 13, row));
+    c.right_click(col + 2, row);
+    c.wait_for("Ask the agent about the selection");
+    let (x, y) = c.position_of("Ask the agent about the selection").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("1 line selected in the terminal");
+    c.send(b"\x7f");
+    c.wait_until("it taken off", |c| !c.text().contains("1 line selected in the terminal"));
+
+    c.send(CTRL_SPACE);
+    c.wait_for("SHELL");
+    let (col, row) = c.position_of("failed-7").unwrap();
+    c.right_click(col + 2, row);
+    c.wait_for("Ask the agent about this command");
+    let (x, y) = c.position_of("Ask the agent about this command").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("and what it printed (2 lines)");
+    c.send(b"what went wrong here\r");
+    c.wait_until("the question sent", |_| !bodies.lock().unwrap().is_empty());
+    let sent = messages_of(&bodies.lock().unwrap()[0]).last().and_then(|m| m["content"].as_str().map(str::to_string)).unwrap_or_default();
+    assert!(sent.contains("what went wrong here") && sent.contains("<attached from=\"the user's terminal\"") && sent.contains("failed-7 plain"), "{sent}");
+    assert!(!sent.contains("abcd1234efgh5678ijkl"), "the secret is not sent: {sent}");
+    // The panel shows the question and what went with it, not all of the text again.
+    c.wait_until("the question in the panel", |c| c.text().contains("what went wrong here") && c.text().contains("❏"));
+}
+
+#[test]
 fn agent_key_toggles_and_layout_follows_resize() {
     let sb = Sandbox::new();
     let c = sb.attach("main", 80, 24);
@@ -3022,7 +3189,13 @@ fn someone_new_is_shown_around_once() {
     c.send(CTRL_B);
     c.wait_for("PREFIX");
     c.send(b".");
-    c.wait_for("Show the walkthrough");
+    c.wait_for("Keep conversations");
+    // (The window is too short for every setting: the rest are a click on.)
+    while !c.text().contains("Show the walkthrough") {
+        let (col, row) = c.position_of("▼ more").expect("more settings below");
+        c.click(col + 1, row);
+        c.wait_until("further down the settings", |c| c.text().contains("▲ more"));
+    }
     let (col, row) = c.position_of("Show the walkthrough").unwrap();
     c.click(col + 2, row);
     c.wait_for("Welcome to Astrum");

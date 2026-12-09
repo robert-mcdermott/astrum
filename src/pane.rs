@@ -71,6 +71,9 @@ pub struct Block {
     pub cwd: Option<String>,
     /// How long it ran.
     pub took: Duration,
+    /// Its line was typed with a space in front: not one to remember.
+    #[serde(default)]
+    pub aside: bool,
 }
 
 pub enum PaneEvent {
@@ -87,6 +90,8 @@ pub struct Pane {
     pub id: u64,
     /// How many of this pane's finished commands the agent has been shown.
     pub seen_seq: u64,
+    /// The command that is running was typed with a space in front.
+    aside: bool,
     pub term: Term<Listener>,
     parser: Processor,
     scanner: Scanner,
@@ -522,6 +527,15 @@ pub struct Rows {
     pub cmd: String,
 }
 
+/// A stretch of a row whose cells look the same.
+#[derive(Debug, Clone)]
+pub struct Run {
+    pub text: String,
+    pub fg: CellColor,
+    pub bg: CellColor,
+    pub flags: Flags,
+}
+
 /// How many commands' rows a pane remembers.
 const ROWS_KEPT: usize = 500;
 
@@ -877,6 +891,7 @@ impl Pane {
         Pane {
             id,
             seen_seq: 0,
+            aside: false,
             term,
             parser: Processor::new(),
             scanner: Scanner::with_nonce(nonce.clone()),
@@ -1283,7 +1298,8 @@ impl Pane {
                     self.state = ShellState::Prompt;
                     out.push(PaneEvent::PromptReady);
                 }
-                Mark::OutputStart { cmd } => {
+                Mark::OutputStart { cmd, aside } => {
+                    self.aside = aside;
                     // Something else runs: the offer to run again what was running is over.
                     self.was_running = None;
                     if let Some(output) = self.row_counted() {
@@ -1310,6 +1326,7 @@ impl Pane {
                             output: output.map(|c| c.text()).unwrap_or_default(),
                             cwd: self.cwd_shown().map(str::to_string),
                             took: since.elapsed(),
+                            aside: self.aside,
                         };
                         let mut stored = block.clone();
                         stored.output = osc::truncate_lines(&stored.output, 30, 30);
@@ -2209,6 +2226,55 @@ impl Pane {
         self.flash = Some(Instant::now() + Duration::from_millis(600));
         self.redraw();
         self.term.selection_to_string().map(without_pictures)
+    }
+
+    /// A command's rows, from its prompt to the last of what it printed,
+    /// each as stretches of cells that look the same: for writing it out
+    /// with its colors. A line the terminal folded is one row here, and
+    /// the blank end of a row is left off.
+    pub fn command_runs(&self, rows: &Rows) -> Option<Vec<Vec<Run>>> {
+        let (end, col) = rows.end?;
+        let last = if col == 0 { end.checked_sub(1)? } else { end };
+        if last < rows.prompt {
+            return None;
+        }
+        let (first, last) = (self.line_of(rows.prompt)?, self.line_of(last)?);
+        let grid = self.term.grid();
+        let looks = Flags::BOLD | Flags::ITALIC | Flags::DIM | Flags::INVERSE | Flags::ALL_UNDERLINES | Flags::STRIKEOUT | Flags::HIDDEN;
+        let blank = |run: &Run| run.bg == CellColor::Named(NamedColor::Background) && !run.flags.intersects(Flags::INVERSE | Flags::ALL_UNDERLINES);
+        let mut out = Vec::new();
+        let mut row: Vec<Run> = Vec::new();
+        for line in first.0..=last.0 {
+            let cells = &grid[Line(line)];
+            for c in 0..grid.columns() {
+                let cell = &cells[Column(c)];
+                if cell.flags.intersects(Flags::WIDE_CHAR_SPACER | Flags::LEADING_WIDE_CHAR_SPACER) {
+                    continue;
+                }
+                let ch = if cell.c == '\0' || cell.c == PLACEHOLDER { ' ' } else { cell.c };
+                let flags = cell.flags & looks;
+                match row.last_mut() {
+                    Some(run) if run.fg == cell.fg && run.bg == cell.bg && run.flags == flags => run.text.push(ch),
+                    _ => row.push(Run { text: ch.to_string(), fg: cell.fg, bg: cell.bg, flags }),
+                }
+                if let (Some(more), Some(run)) = (cell.zerowidth(), row.last_mut()) {
+                    run.text.extend(more);
+                }
+            }
+            if cells[grid.last_column()].flags.contains(Flags::WRAPLINE) && line != last.0 {
+                continue;
+            }
+            while let Some(run) = row.last_mut().filter(|run| blank(run)) {
+                let kept = run.text.trim_end().len();
+                run.text.truncate(kept);
+                if kept > 0 {
+                    break;
+                }
+                row.pop();
+            }
+            out.push(std::mem::take(&mut row));
+        }
+        Some(out)
     }
 
     /// The copied output has been shown long enough. Returns whether there

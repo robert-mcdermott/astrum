@@ -336,6 +336,13 @@ pub struct Config {
     /// A tab or pane closed by hand is kept this many seconds before its
     /// shell is ended, so that it can be brought back. 0: closed at once.
     pub undo_close_secs: u64,
+    /// Keep the commands that are run, from session to session (see
+    /// `history`), and for how many days. 0 days: for good.
+    pub history: bool,
+    pub history_days: u64,
+    /// Where "Save this command and its output" writes. Empty: the
+    /// Downloads folder where there is one, else the home folder.
+    pub save_dir: String,
     /// Show the pictures programs print, on terminals that can.
     pub images: bool,
     /// Where the release files are, in place of GitHub, when Astrum is to
@@ -380,6 +387,9 @@ impl Default for Config {
             git_status: true,
             done_after_secs: 10,
             undo_close_secs: 60,
+            history: true,
+            history_days: 90,
+            save_dir: String::new(),
             images: true,
             download_base: None,
             truecolor: None,
@@ -405,6 +415,8 @@ pub struct State {
     pub git_status: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tab_title: Option<TabTitle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history: Option<bool>,
     pub restore: Option<Restore>,
     pub ask_prefix: Option<String>,
     pub natural_language: Option<bool>,
@@ -568,6 +580,9 @@ impl Config {
         }
         if let Some(v) = state.tab_title {
             self.tab_title = v;
+        }
+        if let Some(v) = state.history {
+            self.history = v;
         }
         if let Some(v) = state.restore {
             self.restore = v;
@@ -773,6 +788,9 @@ tab_title = "program"     # what a tab is named after: program: what runs in it,
 copy_on_select = true     # text selected with the mouse is copied when the button is let go
 git_status = true         # in a git repository, the status bar shows the branch beside the folder, and what has changed
 done_after_secs = 10      # a command running this long in a pane you can't see is marked at work, and says when it ends; 0: never
+history = true            # keep the commands that are run (not their output), to find again: ≡ menu → History of commands…
+history_days = 90         # ...for this many days; 0: for good
+# save_dir = "~/Downloads" # where right-click → "Save this command and its output…" writes; unset: Downloads if there is one, else your home folder
 undo_close_secs = 60      # a tab or pane closed by hand is kept this long, to be brought back with "undo"; 0: closed at once
 images = true            # show pictures that programs print, where the terminal can; false: a note in their place
 # download_base = "file:///path/to/release"   # where Astrum's release files are, when it is copied to another machine (default: GitHub)

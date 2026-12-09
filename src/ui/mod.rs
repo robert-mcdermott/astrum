@@ -340,7 +340,7 @@ fn draw_tabbar(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
 
 // ---- terminal pane ------------------------------------------------------------
 
-fn term_color(c: TermColor, th: &Theme, recolor: bool, is_fg: bool) -> Color {
+pub(crate) fn term_color(c: TermColor, th: &Theme, recolor: bool, is_fg: bool) -> Color {
     let recolor = recolor && !th.flat;
     let indexed = |i: u8| if recolor && i < 16 { th.ansi[i as usize] } else { Color::Indexed(i) };
     let default = || if !recolor { Color::Reset } else if is_fg { th.term_fg } else { th.term_bg };
@@ -972,8 +972,9 @@ fn draw_status(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
         // What has a key to press after the prefix, with that key.
         let entries: Vec<(Action, String, &str)> = OFFERED
             .iter()
-            // (Bringing back what was closed: only while something is kept.)
-            .filter(|&&(action, _, _)| action != Action::UndoClose || s.closed_last().is_some())
+            // (Bringing back what was closed: only while something is kept.
+            // And not what has no short name: that is for the menu.)
+            .filter(|&&(action, name, _)| !name.is_empty() && (action != Action::UndoClose || s.closed_last().is_some()))
             .filter_map(|&(action, name, _)| s.keymap.prefix_key(action).map(|key| (action, key.label(), name)))
             .collect();
         let entry_w = |key: &str, name: &str| (width(name) + width(key)) as u16 + 3;
@@ -1286,6 +1287,8 @@ fn tool_rows(t: &ToolItem, th: &Theme, spinner: &str, max: usize) -> Vec<text::R
         ("edit_file", ToolState::Declined) => "Didn't edit",
         ("edit_file", _) => "Edit",
         ("read_terminal", _) => "Read the terminal",
+        ("search_history", ToolState::Running | ToolState::Proposed) => "Searching the history of commands",
+        ("search_history", _) => "Searched the history of commands",
         ("use_skill", ToolState::Running | ToolState::Proposed) => "Reading the skill",
         ("use_skill", _) => "Read the skill",
         ("command_status", ToolState::Running) => "Waiting on the command",
@@ -1621,6 +1624,20 @@ fn draw_panel(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut V
             cursor = Some(Cursor { x: inner_x + 2 + cur_col as u16, y: top + (cur_row - first) as u16, shape: 5 });
         }
         bottom = top;
+
+        // What is attached to the question, with a ✕ to take it off.
+        if let Some(attached) = a.attached.as_ref().filter(|_| a.mode == InputMode::Prompt && bottom > body_top + 1) {
+            let y = bottom - 1;
+            let row = base.fg(th.subtext);
+            fill(buf, Rect::new(area.x, y, area.width, 1), base);
+            let x = put(buf, inner_x, y, "❏ ", base.fg(th.accent2), end);
+            let room = (end.saturating_sub(x + 5)) as usize;
+            let x = put(buf, x, y, &truncate(&attached.label, room), row, end);
+            let hovered = s.ui.hover == Some(Hit::Unattach);
+            let stop = put(buf, x, y, " ✕ ", hover_bg(th, base.fg(th.muted), hovered), end);
+            hits.push((Rect::new(x, y, stop - x, 1), Hit::Unattach));
+            bottom = y;
+        }
 
         // Slash-command menu sits directly above the prompt.
         let menu = a.slash_matches();
@@ -1999,6 +2016,16 @@ fn draw_settings(s: &Server, th: &Theme, view: &SettingsView, buf: &mut Buffer, 
         let vx = end.saturating_sub(width(&value) as u16 + 2);
         put(buf, vx, y, &value, style.fg(if th.flat { Color::Reset } else { th.accent2 }), end);
         hits.push((line, Hit::Setting(row)));
+    }
+    // Where the window is too short for them all: which way there are
+    // more, to click (the wheel and the arrow keys go there too).
+    for (more, label, y) in [(first > 0, " ▲ more ", area.y), (first + room < lines.len(), " ▼ more ", area.y + area.height - 1)] {
+        if more {
+            let down = y != area.y;
+            let x = end.saturating_sub(width(label) as u16 + if down { 2 } else { 6 });
+            let stop = put(buf, x, y, label, hover_bg(th, base.fg(th.accent2), s.ui.hover == Some(Hit::SettingsMore(down))), end);
+            hits.push((Rect::new(x, y, stop - x, 1), Hit::SettingsMore(down)));
+        }
     }
     let foot = area.y + area.height - 2;
     let note = format!("Click a row to change it · Esc closes · everything else: {}", paths::tildify(&paths::config_file().to_string_lossy()));

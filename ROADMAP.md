@@ -3122,32 +3122,43 @@ window." Until now `/copy` gave the last reply whole, and that was all.
   then `u`; the hint line after the prefix names it only while there is
   something to bring back, so that line is otherwise as it was
 
-### Slice 3: what was run, and what it printed
+### Slice 3: what was run, and what it printed — done
 
-- [ ] **A history of commands** (it was the first of the Future list,
+- [x] **A history of commands** (it was the first of the Future list,
       and this is its design). For each command that ends at a prompt: its line, folder,
       machine, exit code, when it started and how long it ran. Kept in
       `~/.local/share/astrum/history/`, readable only by you, for
       `history_days` (90). Not its output. A line with a secret in it is
       kept with the secret taken out; a line typed with a space before
-      it is not kept, as shells have it
-- [ ] `≡ menu` → History…, or `/history words`: a list filtered as you
-      type. Choosing a command types it at the prompt, and does not run it
-- [ ] The agent can search it (`search_history`, which only reads): "what
+      it is not kept, as shells have it (bash now tells of that space as
+      zsh and fish did, so this holds there too)
+- [x] `≡ menu` → History of commands…, or the prefix then `H`, or `/ran
+      words` in the agent's panel (`/history` was already the saved
+      conversations, and still is): a list filtered as you type, the
+      newest first, each command once. Choosing one types it at the
+      prompt, and does not run it
+- [x] The agent can search it (`search_history`, which only reads): "what
       did I run to deploy last time?" has an answer
-- [ ] Settings → Keep a history of commands (`history = false` turns it
-      off and keeps what there is); `astrum history --forget` deletes it
-- [ ] **Ask the agent about this.** Right-click a selection → Ask the
+- [x] Settings → Keep a history of commands (`history = false` turns it
+      off and keeps what there is); `astrum history` prints it, `astrum
+      history words` what has those words, and `astrum history --forget`
+      deletes it
+- [x] **Ask the agent about this.** Right-click a selection → Ask the
       agent about the selection; right-click a command or its output →
       Ask the agent about this command. The panel opens with the text
-      attached, shown above the prompt and removable, for the question to
-      be typed under
-- [ ] **Save a command and what it printed.** Right-click it → Save this
+      attached, shown above the prompt and removable (its ✕, or Backspace
+      with nothing typed), for the question to be typed under. The panel
+      shows the question and what went with it in a line, not the text
+      over again
+- [x] **Save a command and what it printed.** Right-click it → Save this
       command and its output…: as text, or as a web page that keeps the
       colors. Secrets are taken out as they are for the model. The file
       goes to `save_dir` (the Downloads folder where there is one, else
       the home folder), and its path is copied
-- [ ] Tests for each, and that a history turned off writes nothing
+- [x] Tests for each, and that a history turned off writes nothing
+- The settings had one row more than a window of 26 rows shows. They
+  already went on with the wheel and the arrow keys in a short window;
+  now the frame says so too, with `▼ more` and `▲ more` to click
 
 ### Slice 4: finding anything, and a list of tabs at the side
 
