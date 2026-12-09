@@ -987,6 +987,11 @@ fn the_skill_for_other_agents_is_printed_and_written_where_asked() {
     // What it teaches is so: a pane opened from inside one, read, typed into, and told of.
     let c = sb.attach("main", 110, 30);
     c.wait_for("ready$");
+    // (`astrum` by its name, as the skill has it: the one being tested, and
+    // not one that may be installed on this machine, or none at all.)
+    let built = std::path::Path::new(BIN).parent().expect("the folder of the binary").to_string_lossy().into_owned();
+    c.send(format!("PATH='{built}':$PATH; clear; echo path-$((1+1))\r").as_bytes());
+    c.wait_for("path-2");
     c.send(b"echo in-$ASTRUM-pane-$ASTRUM_PANE; id=$(astrum run --split right -- sh -c 'echo beside-$((5+5)); read line; echo got-$line; sleep 30')\r");
     c.wait_for("beside-10");
     c.send(b"astrum send --pane $id --enter typed-$((6+6)); sleep 0.5; astrum capture --pane $id | grep got\r");
