@@ -68,7 +68,7 @@ landing there as they are finished.
 | 12 | v0.12.0 | A port on another machine, used from this one (experimental) | Released 2026-11-16 |
 | 13 | v0.13.0 | A file given to another machine, and its network used from this one (experimental) | Released 2026-11-18 |
 | 14 | v0.14.0 | The first contributions from outside | Released 2026-11-29 |
-| 15 | v0.15.0 | Getting text out, getting things back, and finding them | In progress |
+| 15 | v0.15.0 | Getting text out, getting things back, and finding them | Released 2026-12-09 |
 
 Slices in later waves are a first cut and will be reshaped when each wave starts.
 Ideas worth doing that no wave has taken yet are under [Future](#future), in
@@ -3060,7 +3060,7 @@ All from Dirk Petersen's list.
   Linux with no keyring, and the resume against the real Claude Code.
   Each was tested with a stand-in
 
-## Wave 15 → v0.15.0: getting text out, getting things back, and finding them
+## Wave 15 → v0.15.0: getting text out, getting things back, and finding them — released
 
 Planned on 2026-12-08, after 0.14.2. It began with a look at what other
 terminals have gained this year, held against what Astrum has, and with
@@ -3290,6 +3290,18 @@ window." Until now `/copy` gave the last reply whole, and that was all.
   the command itself) and what the agent is running; and Be careful on
   this machine was only on the menu of the tab in front, and is on any
   tab's now
+- [x] Tried by the owner before it went out, the list of tabs at the
+      side among the rest: each of them works
+- [x] Released on 2026-12-09: the pull request merged with a merge
+      commit after CI passed on a Mac and on both kinds of Linux; the
+      tag `v0.15.0`; the release published as the latest. The download
+      for a Mac gives 0.15.0, checksum verified. The website for 0.15.0
+      is pushed, and shows it
+- CI's first run failed on both kinds of Linux, on one new test: it
+  typed `astrum` by its name in a pane, which found the one installed on
+  the machine it was written on, and none on a machine with none. The
+  test runs the Astrum being tested now, and the suite was run once more
+  here with none installed
 
 ## Future
 
