@@ -43,11 +43,75 @@
 </div>
 </div>
 </header>
-<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html">Tabs and panes</a></li><li><a href="mouse-and-keys.html">The mouse and the keys</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html" aria-current="page">Changelog</a></li></ul></nav></aside>
+<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html">Tabs and panes</a></li><li><a href="mouse-and-keys.html">The mouse and the keys</a></li><li><a href="finding.html">Finding things</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html" aria-current="page">Changelog</a></li></ul></nav></aside>
 <main class="doc" id="main">
 <h1>Changelog</h1>
 <p class="doc-lede">What changed in each release of Astrum, newest first, with what to know when upgrading.</p>
 <p>Each release of Astrum is one wave of work, and its changes are listed here, newest first. The releases and their downloads are on <a href="https://github.com/robert-mcdermott/astrum/releases">GitHub</a>.</p>
+<h2 id="0-15-0-2026-12-09">0.15.0 — 2026-12-09</h2>
+<p>Getting text out, getting things back, and finding them. Nothing here changes how a window looks until you ask for it: the list of tabs at the side and the dimmed panes are choices, off unless made.</p>
+<h3 id="text-in-the-agent-s-panel-copied-with-the-mouse">Text in the agent's panel, copied with the mouse</h3>
+<ul>
+<li>Drag across text in the agent's panel to select it, as in a pane. It is copied when you let go (where &quot;Copy text as soon as it is selected&quot; is on). A double-click takes a word, a triple-click a line, and dragging past the top or bottom scrolls.</li>
+<li>What is copied is the text and not its drawing: a line the panel folded to fit is one line again, and the panel's margin is left out, so a long command pastes as one line.</li>
+<li>Right-click in the panel for a menu: copy the selection, copy the reply under the pointer as the model wrote it, and on a block of code or a command, copy it or type it at the prompt (typed, not run).</li>
+</ul>
+<h3 id="a-tab-or-pane-closed-by-mistake-brought-back">A tab or pane closed by mistake, brought back</h3>
+<ul>
+<li>A tab or pane you close (its <code>✕</code>, a middle-click, the menu or the key) is kept for a minute before its shell is ended. The status bar says <code>closed &quot;npm&quot; · undo</code>: click it, or <code>≡ menu</code> → Bring back what was closed (or <code>Ctrl+B</code> then <code>u</code>), and it is back where it was with everything in it still running.</li>
+<li>What is kept goes on running for that minute. A tab closed to stop what runs in it stops when the time is up, not at once.</li>
+<li>Not kept: a shell that ended by itself (<code>exit</code>), the last tab of a session, and a tab or pane on another machine. Those close at once, as before.</li>
+<li><code>undo_close_secs = 0</code> in the config file closes everything at once, as before 0.15.0. It is 60 unless set.</li>
+</ul>
+<h3 id="a-history-of-commands">A history of commands</h3>
+<ul>
+<li>Astrum keeps the commands you run, to find again: the line, its folder and machine, how it ended, when and how long it took. Not what it printed.</li>
+<li><code>≡ menu</code> → History of commands… (or <code>Ctrl+B</code> then <code>H</code>, or <code>/ran words</code> in the agent's panel) lists them, the newest first, each once, narrowed as you type. Choosing one types it at the prompt and does not run it.</li>
+<li>The agent can search it, without asking: &quot;what did I run to deploy last time?&quot; has an answer.</li>
+<li>It is kept in <code>~/.local/share/astrum/history/</code>, readable only by you, for 90 days (<code>history_days</code>). A secret in a line is taken out before the line is kept, and a line typed with a space in front is not kept at all, as shells have it.</li>
+<li>Settings → Keep a history of commands turns it off (<code>history = false</code>). <code>astrum history</code> prints it, <code>astrum history words</code> what has those words, and <code>astrum history --forget</code> deletes it.</li>
+</ul>
+<h3 id="a-command-put-to-the-agent-or-saved-with-what-it-printed">A command put to the agent, or saved with what it printed</h3>
+<ul>
+<li>Right-click a selection → Ask the agent about the selection, or right-click a command or its output → Ask the agent about this command. The panel opens with the text attached above the prompt, for your question to be typed under. Its <code>✕</code>, or Backspace with nothing typed, takes it off again.</li>
+<li>Right-click a command or its output → Save this command and its output…: as text, or as a web page that keeps the colors. Secrets are taken out, as they are for the model. The file goes to your Downloads folder (your home folder where there is none, or <code>save_dir</code>), and its path is copied.</li>
+</ul>
+<h3 id="find-anything">Find anything</h3>
+<ul>
+<li><code>≡ menu</code> → Find anything… (or <code>Ctrl+B</code> then <code>P</code>): one list, narrowed as you type, of every action with its key, the tabs, the layouts, the settings, the themes and the saved conversations. Choosing one does it or goes there; a setting opens the settings at its row.</li>
+<li>Words narrow a list in any order now, here and in every other list that filters as you type.</li>
+</ul>
+<h3 id="the-tabs-as-a-list-down-the-side-if-you-choose">The tabs as a list down the side, if you choose</h3>
+<ul>
+<li>Settings → Tabs are shown → &quot;in a list down the side&quot; (<code>tabs = &quot;side&quot;</code>). A column at the left takes the place of the tab bar's row: each tab with its number, its mark, its name and its <code>✕</code>, and under it what it is doing: what its agent is asking or doing, what a pane of it says, or else its folder and what runs there.</li>
+<li>A click on <code>«</code> at its top folds it to five columns that keep the numbers and the marks; <code>»</code> opens it again. <code>tabs_width</code> (24) is how wide it is open.</li>
+<li>In a window narrower than 70 columns the tab bar is shown instead.</li>
+<li>The agent's panel goes beside the shell by itself from 140 columns of what the list leaves.</li>
+</ul>
+<h3 id="looks">Looks</h3>
+<ul>
+<li><strong>Dimmed panes.</strong> Settings → Dim the panes the keyboard is not in (<code>dim_panes = true</code>): the pane you are typing in stands out. Off unless set.</li>
+<li><strong>A color for a tab.</strong> Right-click a tab → Color…: red, yellow, green, blue, one of the theme's own two, or none. It is a bar before the tab's number, kept with the session.</li>
+<li><strong>Code in the agent's replies in color.</strong> A block of code that names its language shows comments, strings, numbers and the language's common words in colors of the theme; a diff's lines are colored by their sign. Not one character moves, and a block that names no language is drawn as it was.</li>
+</ul>
+<h3 id="machines-to-be-careful-on">Machines to be careful on</h3>
+<ul>
+<li>Right-click a tab on another machine → Be careful on this machine, or <code>careful = [&quot;prod-*&quot;]</code> in the config file (<code>*</code> stands for anything). Its tabs have their numbers in red, and the status bar says <code>CAREFUL</code> while the keyboard is there.</li>
+<li>On such a machine the agent asks before every command and every change to a file, whatever it may do elsewhere: autopilot does not apply there, nor the list of commands that need no asking, nor an MCP server's own list, and &quot;don't ask again this session&quot; is not among the answers. Looking is still not asked about.</li>
+<li>A machine is known by the name it was given to <code>ssh</code> and by the name it gives itself. A pane in which you simply ran <code>ssh prod-1</code> counts too.</li>
+<li>A mark made from the menu holds in every session at once, and comes off where it went on: right-click the tab → Stop being careful on….</li>
+</ul>
+<h3 id="a-skill-for-other-agents">A skill for other agents</h3>
+<ul>
+<li><code>astrum skill</code> prints a <code>SKILL.md</code> that teaches a coding agent run in a pane to use the panes around it: <code>astrum list</code>, <code>run</code>, <code>capture</code>, <code>send</code> and <code>status</code>, and manners (it types into and stops only what it opened). <code>astrum skill --install DIR</code> writes it as <code>DIR/astrum/SKILL.md</code>.</li>
+</ul>
+<h3 id="changed">Changed</h3>
+<ul>
+<li>The settings screen has three more rows. In a window too short for them all, <code>▼ more</code> and <code>▲ more</code> on its frame can be clicked, beside the wheel and the arrow keys that already went through them.</li>
+<li>A menu too long for its window (the main menu, in a window of 24 rows) is gone through the same way.</li>
+<li>The agent's panel is resized by its edge wherever it is drawn. With <code>agent_panel = &quot;side&quot;</code> in a window too narrow for it, where it is drawn under the shell, dragging its edge did nothing.</li>
+<li>bash now tells Astrum when a line was typed with a space in front, as zsh and fish did. A shell already open keeps what it loaded.</li>
+</ul>
 <h2 id="0-14-2-2026-12-01">0.14.2 — 2026-12-01</h2>
 <h3 id="a-tab-named-after-its-folder">A tab named after its folder</h3>
 <p>Contributed by Dirk Petersen (<a href="https://github.com/dirkpetersen">@dirkpetersen</a>), <a href="https://github.com/robert-mcdermott/astrum/pull/27">#27</a>.</p>
@@ -137,7 +201,7 @@
 <ul>
 <li>What Astrum may carry through a machine can be said in a file there that only root can write, <code>/etc/astrum/policy.toml</code>: <code>forward = &quot;any&quot;</code> (as with no file), <code>&quot;local&quot;</code> (its own ports only: no machine beyond it, and no proxy) or <code>&quot;none&quot;</code>. It is read each time a connection is asked for, and the person who asked is told in words. <a href="https://robert-mcdermott.github.io/astrum/docs/other-machines.html#for-whoever-runs-the-machine">More</a>.</li>
 </ul>
-<h3 id="changed">Changed</h3>
+<h3 id="changed-2">Changed</h3>
 <ul>
 <li>The status bar shows a forwarded port with the port on your machine first and then where it leads (<code>3001→3000</code>), the way a connection goes. In 0.12.0 it was the other way round, and read as the far port being sent to yours.</li>
 </ul>
@@ -649,7 +713,7 @@
 </ul>
 <nav class="doc-pager" aria-label="The pages before and after"><a class="prev" href="manual.html"><span>Before</span>The manual page</a></nav>
 </main>
-<aside class="toc"><p class="menu-title" id="toc-title">On this page</p><nav aria-labelledby="toc-title"><ul><li><a href="#0-14-2-2026-12-01">0.14.2 — 2026-12-01</a></li><li><a href="#0-14-1-2026-11-30">0.14.1 — 2026-11-30</a></li><li><a href="#0-14-0-2026-11-29">0.14.0 — 2026-11-29</a></li><li><a href="#0-13-0-2026-11-18">0.13.0 — 2026-11-18</a></li><li><a href="#0-12-0-2026-11-16">0.12.0 — 2026-11-16</a></li><li><a href="#0-11-1-2026-11-16">0.11.1 — 2026-11-16</a></li><li><a href="#0-11-0-2026-11-16">0.11.0 — 2026-11-16</a></li><li><a href="#0-10-0-2026-11-15">0.10.0 — 2026-11-15</a></li><li><a href="#0-9-0-2026-11-15">0.9.0 — 2026-11-15</a></li><li><a href="#0-8-0-2026-11-15">0.8.0 — 2026-11-15</a></li><li><a href="#0-7-0-2026-11-15">0.7.0 — 2026-11-15</a></li><li><a href="#0-6-1-2026-11-14">0.6.1 — 2026-11-14</a></li><li><a href="#0-6-0-2026-11-12">0.6.0 — 2026-11-12</a></li><li><a href="#0-5-0-2026-11-11">0.5.0 — 2026-11-11</a></li><li><a href="#0-4-0-2026-11-11">0.4.0 — 2026-11-11</a></li><li><a href="#0-3-0-2026-11-11">0.3.0 — 2026-11-11</a></li><li><a href="#0-2-0-2026-11-11">0.2.0 — 2026-11-11</a></li><li><a href="#0-1-0-2026-11-10">0.1.0 — 2026-11-10</a></li></ul></nav></aside></div>
+<aside class="toc"><p class="menu-title" id="toc-title">On this page</p><nav aria-labelledby="toc-title"><ul><li><a href="#0-15-0-2026-12-09">0.15.0 — 2026-12-09</a></li><li><a href="#0-14-2-2026-12-01">0.14.2 — 2026-12-01</a></li><li><a href="#0-14-1-2026-11-30">0.14.1 — 2026-11-30</a></li><li><a href="#0-14-0-2026-11-29">0.14.0 — 2026-11-29</a></li><li><a href="#0-13-0-2026-11-18">0.13.0 — 2026-11-18</a></li><li><a href="#0-12-0-2026-11-16">0.12.0 — 2026-11-16</a></li><li><a href="#0-11-1-2026-11-16">0.11.1 — 2026-11-16</a></li><li><a href="#0-11-0-2026-11-16">0.11.0 — 2026-11-16</a></li><li><a href="#0-10-0-2026-11-15">0.10.0 — 2026-11-15</a></li><li><a href="#0-9-0-2026-11-15">0.9.0 — 2026-11-15</a></li><li><a href="#0-8-0-2026-11-15">0.8.0 — 2026-11-15</a></li><li><a href="#0-7-0-2026-11-15">0.7.0 — 2026-11-15</a></li><li><a href="#0-6-1-2026-11-14">0.6.1 — 2026-11-14</a></li><li><a href="#0-6-0-2026-11-12">0.6.0 — 2026-11-12</a></li><li><a href="#0-5-0-2026-11-11">0.5.0 — 2026-11-11</a></li><li><a href="#0-4-0-2026-11-11">0.4.0 — 2026-11-11</a></li><li><a href="#0-3-0-2026-11-11">0.3.0 — 2026-11-11</a></li><li><a href="#0-2-0-2026-11-11">0.2.0 — 2026-11-11</a></li><li><a href="#0-1-0-2026-11-10">0.1.0 — 2026-11-10</a></li></ul></nav></aside></div>
 <footer class="site-footer">
 <div class="container">
 <div class="footer-grid">
@@ -661,7 +725,7 @@
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.14.2 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.15.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

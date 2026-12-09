@@ -43,7 +43,7 @@
 </div>
 </div>
 </header>
-<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html">Tabs and panes</a></li><li><a href="mouse-and-keys.html">The mouse and the keys</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html" aria-current="page">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html">Changelog</a></li></ul></nav></aside>
+<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html">Tabs and panes</a></li><li><a href="mouse-and-keys.html">The mouse and the keys</a></li><li><a href="finding.html">Finding things</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html" aria-current="page">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html">Changelog</a></li></ul></nav></aside>
 <main class="doc" id="main">
 <h1>Several agents, and what needs you</h1>
 <p class="doc-lede">Each tab has an agent of its own, and any pane can say it needs you. See what every one is doing, answer one from wherever you are, and be told when one needs you.</p>
@@ -62,6 +62,7 @@
 <tr><td><code>✗</code></td><td>The agent, or a long command, stopped with an error while you were in another tab.</td></tr>
 </tbody></table></div>
 <p><code>✓</code> and <code>✗</code> stay until you look at the tab. Other news is marked with <code>●</code>: a command that finished, in a tab you have not looked at since; a <code>●</code> in another color says that a command is still running there.</p>
+<p>With several agents at work, the tab bar's marks say that something is going on but not what. The tabs can be <a href="tabs-and-panes.html#tabs-at-the-side">a list down the side</a> instead, where each has a line under its name for what its agent is asking or running.</p>
 <h2 id="the-status-bar">The status bar</h2>
 <p>When something in other tabs needs you, the status bar says how many: <code>? 2 need you</code>, counting agents that are asking and panes that need you. Otherwise, when agents in other tabs are at work, it says so: a spinner and <code>2 agents working</code>. Click it to see them all.</p>
 <h2 id="agents-and-panes-at-a-glance">Agents and panes at a glance</h2>
@@ -134,6 +135,18 @@
 <pre data-lang="bash"><code>ASTRUM_NOTIFY=osc777 astrum</code></pre>
 <p><code>osc9</code>, <code>osc99</code> and <code>osc777</code> choose that kind of notification, and <code>none</code> the bell alone.</p>
 <p>Each terminal window attached to the session is told on its own, in its own way, and a window that has that tab in front is not told at all. A pane that says the same thing again is not told of twice, and no pane is told of more than once in two seconds. Whether a notification then appears on screen is up to the terminal and the system's notification settings.</p>
+<h2 id="another-agent-run-in-a-pane">Another agent, run in a pane</h2>
+<p>Astrum's own agent is not the only one you may run. A coding agent started as a program in a pane sees only its own pane, unless it is told what is around it. <code>astrum skill</code> prints a skill that tells it:</p>
+<pre data-lang="bash"><code>astrum skill --install ~/.claude/skills</code></pre>
+<p>writes <code>~/.claude/skills/astrum/SKILL.md</code>; give it the folder your agent reads its skills from. <code>astrum skill</code> alone prints the file, to put where you like. It teaches the agent to:</p>
+<ul>
+<li>see the tabs and panes of the session (<code>astrum list</code>), and which pane it is in itself (<code>$ASTRUM_PANE</code>);</li>
+<li>start something in a pane beside it, or in a floating pane, and wait for it to end (<code>astrum run</code>);</li>
+<li>read what a pane shows (<code>astrum capture</code>);</li>
+<li>type into a pane it opened (<code>astrum send</code>);</li>
+<li>say what it is doing, which the tab bar and the list of agents then show (<code>astrum status</code>).</li>
+</ul>
+<p>It is also told its manners: to type into and stop only what it opened itself, and to leave the session's own commands (<code>astrum kill</code>, <code>astrum upgrade</code>) alone. These are the commands of <a href="scripting.html">Scripting</a>, and they need nothing but the skill: no server to configure.</p>
 <h2 id="what-the-agents-share">What the agents share</h2>
 <ul>
 <li><strong>The model.</strong> One model is chosen for the session: choosing another in one tab changes it for every tab's agent from its next request. See <a href="providers.html">Providers and models</a>.</li>
@@ -144,7 +157,7 @@
 </ul>
 <nav class="doc-pager" aria-label="The pages before and after"><a class="prev" href="mcp.html"><span>Before</span>MCP servers</a><a class="next" href="settings.html"><span>Next</span>Settings</a></nav>
 </main>
-<aside class="toc"><p class="menu-title" id="toc-title">On this page</p><nav aria-labelledby="toc-title"><ul><li><a href="#an-agent-in-every-tab">An agent in every tab</a></li><li><a href="#the-tab-bar">The tab bar</a></li><li><a href="#the-status-bar">The status bar</a></li><li><a href="#agents-and-panes-at-a-glance">Agents and panes at a glance</a></li><li><a href="#answering-from-the-list">Answering from the list</a></li><li><a href="#when-a-pane-needs-you">When a pane needs you</a></li><li><a href="#being-told">Being told</a></li><li><a href="#what-the-agents-share">What the agents share</a></li></ul></nav></aside></div>
+<aside class="toc"><p class="menu-title" id="toc-title">On this page</p><nav aria-labelledby="toc-title"><ul><li><a href="#an-agent-in-every-tab">An agent in every tab</a></li><li><a href="#the-tab-bar">The tab bar</a></li><li><a href="#the-status-bar">The status bar</a></li><li><a href="#agents-and-panes-at-a-glance">Agents and panes at a glance</a></li><li><a href="#answering-from-the-list">Answering from the list</a></li><li><a href="#when-a-pane-needs-you">When a pane needs you</a></li><li><a href="#being-told">Being told</a></li><li><a href="#another-agent-run-in-a-pane">Another agent, run in a pane</a></li><li><a href="#what-the-agents-share">What the agents share</a></li></ul></nav></aside></div>
 <footer class="site-footer">
 <div class="container">
 <div class="footer-grid">
@@ -156,7 +169,7 @@
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.14.2 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.15.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

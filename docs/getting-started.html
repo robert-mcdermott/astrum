@@ -43,7 +43,7 @@
 </div>
 </div>
 </header>
-<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html" aria-current="page">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html">Tabs and panes</a></li><li><a href="mouse-and-keys.html">The mouse and the keys</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html">Changelog</a></li></ul></nav></aside>
+<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html" aria-current="page">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html">Tabs and panes</a></li><li><a href="mouse-and-keys.html">The mouse and the keys</a></li><li><a href="finding.html">Finding things</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html">Changelog</a></li></ul></nav></aside>
 <main class="doc" id="main">
 <h1>Getting started</h1>
 <p class="doc-lede">Your first minutes with Astrum: what is on the screen, a new tab, a split, a question for the agent, and coming back.</p>
@@ -81,7 +81,7 @@
 </ul>
 <p>Every tab, chip and button on the two bars can be clicked. Keys are shown the way terminals write them: <code>^B</code> means <kbd>Ctrl+B</kbd>.</p>
 <h2 id="your-first-tab">Your first tab</h2>
-<p>Click <code>+</code> in the tab bar. A new tab opens, in the same directory as the one you were in. Click a tab to go to it, or turn the mouse wheel over the tab bar to step through them. Drag a tab along the bar to move it, and click its <code>✕</code> to close it.</p>
+<p>Click <code>+</code> in the tab bar. A new tab opens, in the same directory as the one you were in. Click a tab to go to it, or turn the mouse wheel over the tab bar to step through them. Drag a tab along the bar to move it, and click its <code>✕</code> to close it. If that was a slip, click <code>undo</code> on the status bar: for a minute the tab can be brought back, with everything in it still running.</p>
 <p>The keys: <kbd>Ctrl+B</kbd> <kbd>c</kbd> for a new tab, <kbd>Ctrl+B</kbd> <kbd>n</kbd> and <kbd>Ctrl+B</kbd> <kbd>p</kbd> for the next and previous one, <kbd>Ctrl+B</kbd> and a number to go straight to that tab.</p>
 <p>To give a tab a name of your own, right-click it and choose Rename.</p>
 <h2 id="your-first-split">Your first split</h2>
@@ -110,6 +110,7 @@
 <h2 id="where-to-go-next">Where to go next</h2>
 <ul>
 <li><a href="tabs-and-panes.html">Tabs and panes</a>: splits, scrollback, finding text, copying, links and pictures.</li>
+<li><a href="finding.html">Finding things</a>: one list that finds any action, tab or setting, and a history of the commands you ran.</li>
 <li><a href="mouse-and-keys.html">The mouse and the keys</a>: every click, every menu, every key, and how to change them.</li>
 <li><a href="sessions.html">Sessions that come back</a>: named sessions, stopping one, and what returns after a reboot.</li>
 <li><a href="other-machines.html">Tabs on other machines</a>: a tab on a server over your own <code>ssh</code>, whose shells stay there, and whose ports open in your browser here.</li>
@@ -130,7 +131,7 @@
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.14.2 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.15.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

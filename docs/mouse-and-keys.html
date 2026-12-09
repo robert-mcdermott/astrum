@@ -43,7 +43,7 @@
 </div>
 </div>
 </header>
-<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html">Tabs and panes</a></li><li><a href="mouse-and-keys.html" aria-current="page">The mouse and the keys</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html">Changelog</a></li></ul></nav></aside>
+<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html">Tabs and panes</a></li><li><a href="mouse-and-keys.html" aria-current="page">The mouse and the keys</a></li><li><a href="finding.html">Finding things</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html">Changelog</a></li></ul></nav></aside>
 <main class="doc" id="main">
 <h1>The mouse and the keys</h1>
 <p class="doc-lede">Every click and menu in Astrum, then the keys: how the prefix key works, how to change the keys, and the full list.</p>
@@ -58,6 +58,9 @@
 <tr><td>Move a tab</td><td>drag it along the tab bar</td><td><kbd>Ctrl+B</kbd> <kbd>&lt;</kbd> / <kbd>&gt;</kbd></td></tr>
 <tr><td>Rename a tab</td><td>right-click it → Rename</td><td><kbd>Ctrl+B</kbd> <kbd>,</kbd></td></tr>
 <tr><td>Close a tab</td><td>click its <code>✕</code>, or middle-click it</td><td><kbd>Ctrl+B</kbd> <kbd>x</kbd> in its last pane, or <code>exit</code></td></tr>
+<tr><td>Bring back a tab or pane you just closed</td><td>click <code>undo</code> on the status bar, or <code>≡ menu</code> → Bring back what was closed</td><td><kbd>Ctrl+B</kbd> <kbd>u</kbd></td></tr>
+<tr><td>Give a tab a color</td><td>right-click it → Color…</td><td></td></tr>
+<tr><td>Show the tabs as a list down the side</td><td><code>≡ menu</code> → Settings → Tabs are shown</td><td></td></tr>
 <tr><td>Split a pane</td><td>right-click it → Split right / Split down</td><td><kbd>Ctrl+B</kbd> <kbd>|</kbd> / <kbd>-</kbd></td></tr>
 <tr><td>Go to another pane</td><td>click it</td><td><kbd>Ctrl+B</kbd> and an arrow key</td></tr>
 <tr><td>Resize panes</td><td>drag the divider between them</td><td><kbd>Ctrl+B</kbd>, then <kbd>Alt</kbd> and an arrow key</td></tr>
@@ -69,6 +72,11 @@
 <tr><td>Open or copy a link</td><td>right-click it → Open link / Copy link, or <kbd>Ctrl</kbd>-click it</td><td></td></tr>
 <tr><td>Open a file a pane names, at its line</td><td><kbd>Ctrl</kbd>-click it, or right-click it → Open in editor</td><td></td></tr>
 <tr><td>Copy what a command printed</td><td>right-click it → Copy this command's output</td><td></td></tr>
+<tr><td>Save a command and what it printed to a file</td><td>right-click it → Save this command and its output…</td><td></td></tr>
+<tr><td>Ask the agent about a command, or about what you selected</td><td>right-click it → Ask the agent about this command / the selection</td><td></td></tr>
+<tr><td>Copy text from the agent panel</td><td>drag across it (copied when you let go); right-click for more</td><td></td></tr>
+<tr><td>Find anything: an action, a tab, a setting, a theme</td><td><code>≡ menu</code> → Find anything…</td><td><kbd>Ctrl+B</kbd> <kbd>P</kbd></td></tr>
+<tr><td>Find a command you ran before, and type it again</td><td><code>≡ menu</code> → History of commands…</td><td><kbd>Ctrl+B</kbd> <kbd>H</kbd></td></tr>
 <tr><td>Paste</td><td>your terminal's own paste; or right-click the pane → Paste, where Astrum can read the clipboard (not over <code>ssh</code>)</td><td>your terminal's own paste key</td></tr>
 <tr><td>Go from prompt to prompt</td><td>right-click the pane → Previous prompt / Next prompt</td><td><kbd>[</kbd> / <kbd>]</kbd> in copy mode</td></tr>
 <tr><td>Open a pane's history in your editor</td><td>right-click the pane → Open the history in my editor</td><td></td></tr>
@@ -78,6 +86,7 @@
 <tr><td>Explain or fix a failed command</td><td>click <code>explain</code> or <code>fix</code> on the status bar</td><td><kbd>Ctrl+B</kbd> <kbd>e</kbd> / <kbd>f</kbd></td></tr>
 <tr><td>Have the agent watch a running command</td><td>click <code>watch</code> on the status bar</td><td><kbd>Ctrl+B</kbd> <kbd>o</kbd></td></tr>
 <tr><td>Take the agent into a shell you reached</td><td>click <code>take the agent in</code> on the status bar</td><td><kbd>Ctrl+B</kbd> <kbd>i</kbd></td></tr>
+<tr><td>Have the agent ask before everything on one machine</td><td>right-click a tab on it → Be careful on this machine</td><td></td></tr>
 <tr><td>Browse the network another machine is on</td><td>in a <a href="other-machines.html#the-other-machine-s-network-through-a-proxy">tab on that machine</a>, <code>≡ menu</code> → Use this machine's network from here (proxy)… → Open a browser through …</td><td><code>/proxy</code> in the agent panel</td></tr>
 <tr><td>Give a file to another machine</td><td>in a <a href="other-machines.html#giving-a-file-to-the-other-machine">tab on that machine</a>, drop the file on the terminal, or paste it, and choose Send…</td><td></td></tr>
 <tr><td>Open a server on another machine in your browser</td><td>in a <a href="other-machines.html#using-a-port-there-from-here">tab on that machine</a>, right-click the <code>http://localhost:…</code> address it printed → Open link</td><td><code>/forward 3000</code> in the agent panel</td></tr>
@@ -106,6 +115,7 @@
 <li>Turn the mouse wheel anywhere over the tab bar to step through the tabs.</li>
 <li>Right-click a tab for its menu.</li>
 </ul>
+<p>All of this is the same where the tabs are <a href="tabs-and-panes.html#tabs-at-the-side">a list down the side</a>; there <code>«</code> at the top of the list folds it to a few columns, and <code>»</code> opens it again.</p>
 <h3 id="in-a-pane">In a pane</h3>
 <ul>
 <li>Click a pane to type in it.</li>
@@ -115,6 +125,14 @@
 <li>Drag the line between two panes to resize them.</li>
 <li>Right-click for the pane's menu.</li>
 </ul>
+<h3 id="in-the-agent-panel">In the agent panel</h3>
+<ul>
+<li>Click in the panel to type in it.</li>
+<li>Drag across text to select it; it is copied when you let go. Double-click selects a word, and a third click the whole line.</li>
+<li>Turn the wheel to scroll back through the conversation.</li>
+<li>Click an answer to a question the agent asks.</li>
+<li>Right-click a reply, a block of code or a command for <a href="agent.html#copying-from-the-panel">what can be copied or typed at the prompt</a>.</li>
+</ul>
 <h3 id="the-status-bar">The status bar</h3>
 <p>Every piece of the status bar that does something can be clicked:</p>
 <div class="table"><table>
@@ -122,6 +140,8 @@
 <tbody>
 <tr><td><code>SHELL</code> / <code>✦ AGENT</code></td><td>switches your typing between the shell and the agent</td></tr>
 <tr><td><code>^Space agent</code> / <code>^Space shell</code></td><td>the same: a reminder of the key that does it</td></tr>
+<tr><td><code>closed &quot;name&quot; · undo</code> (for a minute after you close a tab or pane)</td><td><a href="tabs-and-panes.html#bringing-back">brings it back</a> where it was</td></tr>
+<tr><td><code>CAREFUL</code> (on a machine you asked to be careful on)</td><td>says what that means</td></tr>
 <tr><td><code>explain</code>, <code>fix</code> (after a command fails)</td><td>has the agent explain the failure, or fix it</td></tr>
 <tr><td><code>watch</code> (while a command of yours runs)</td><td>has the agent follow the command and say how it went</td></tr>
 <tr><td><code>take the agent in</code> (while <code>ssh</code>, <code>sudo -s</code> and the like run)</td><td>carries the agent into the shell you reached</td></tr>
@@ -148,7 +168,8 @@
 <h2 id="the-menu">The ≡ menu</h2>
 <p>Click <code>≡ menu</code> at the right-hand end of the status bar for a menu of every action, each with the key that does the same. Click an entry to do it.</p>
 <figure><div class="shot"><img class="shot-dark" src="../images/menu-dark.webp" width="2201" height="1133" alt="The ≡ menu open above the status bar, over an editor and a test run side by side, listing every action from New tab to Help, with the key for each at its right" loading="lazy" decoding="async"><img class="shot-light" src="../images/menu-light.webp" width="2201" height="1133" alt="The ≡ menu open above the status bar, over an editor and a test run side by side, listing every action from New tab to Help, with the key for each at its right" loading="lazy" decoding="async"></div><figcaption>The ≡ menu</figcaption></figure>
-<p>It lists, in order: New tab, New tab on another machine…, Split right, Split down, Zoom pane, Close pane, Next tab and Previous tab (with more than one tab), Rename tab, Find in scrollback, Select with the keyboard, Talk to the agent, Agents and panes at a glance, Sessions…, Open a layout… (once you have one), Explain the last command, Fix the last command, Watch the running command (while one runs), Take the agent into this shell (ssh, sudo…) (while <code>ssh</code> or the like runs), Choose a model, How hard the model thinks, Choose a theme, Settings, Detach (keep everything running), and Help.</p>
+<p>It lists, in order: New tab, New tab on another machine…, Split right, Split down, Zoom pane, Close pane, Next tab and Previous tab (with more than one tab), Rename tab, Find in scrollback, Select with the keyboard, Talk to the agent, Agents and panes at a glance, Sessions…, Open a layout… (once you have one), Explain the last command, Fix the last command, Watch the running command (while one runs), Take the agent into this shell (ssh, sudo…) (while <code>ssh</code> or the like runs), Choose a model, How hard the model thinks, Choose a theme, Settings, Find anything…, History of commands…, Bring back what was closed (while something closed is still kept), Detach (keep everything running), and Help.</p>
+<p>In a window too short for all of it, the menu shows what fits, with <code>▼ more</code> on its frame: click that, or turn the wheel over the menu, for the rest, and <code>▲ more</code> to go back.</p>
 <p>Some entries follow the moment: Zoom pane is there only in a tab with more than one pane, and reads Unzoom pane while one is zoomed; Close pane reads Close tab when the tab has only one; Talk to the agent reads Hide the agent panel while the panel is open.</p>
 <p>From the keyboard, <kbd>Ctrl+B</kbd> <kbd>Space</kbd> opens the menu. <kbd>↑</kbd> and <kbd>↓</kbd> move through it and <kbd>Enter</kbd> picks the entry; or press an entry's own key (<kbd>c</kbd> for New tab, say) to pick it at once. Any other key, or a click outside the menu, closes it.</p>
 <h2 id="right-click-menus">Right-click menus</h2>
@@ -159,8 +180,11 @@
 <tbody>
 <tr><td>Rename</td><td>names the tab</td></tr>
 <tr><td>Move left, Move right</td><td>moves the tab one place (offered where there is a place to move to)</td></tr>
+<tr><td>Color…</td><td>gives the tab a color, shown as a bar before its number, or takes it off</td></tr>
+<tr><td>Be careful on this machine, Stop being careful on…</td><td>for a tab on another machine: has the agent <a href="agent.html#machines-to-be-careful-on">ask before everything there</a>, or no longer</td></tr>
+<tr><td>Save this tab as a layout…</td><td>keeps the tab's splits and commands under a name, to <a href="layouts.html">open again</a></td></tr>
 <tr><td>New tab</td><td>opens a new tab</td></tr>
-<tr><td>Close tab</td><td>closes the tab and its shells</td></tr>
+<tr><td>Close tab</td><td>closes the tab; <code>undo</code> on the status bar brings it back for a minute</td></tr>
 </tbody></table></div>
 <h3 id="on-a-pane">On a pane</h3>
 <div class="table"><table>
@@ -169,6 +193,9 @@
 <tr><td>Open link, Copy link</td><td>when you right-click a link: opens it (web and mail links only), or copies where it goes</td></tr>
 <tr><td>Split right, Split down</td><td>splits the pane in two</td></tr>
 <tr><td>Find…</td><td>opens a search of the pane's scrollback</td></tr>
+<tr><td>Copy this command's output, Copy it with the command</td><td>on a command or what it printed: copies it whole</td></tr>
+<tr><td>Ask the agent about this command, Ask the agent about the selection</td><td>hands it to the agent, for your question to go with</td></tr>
+<tr><td>Save this command and its output…</td><td>writes it to a file, as text or as a web page with its colors</td></tr>
 <tr><td>Zoom, Unzoom</td><td>lets the pane fill the tab, and back (with more than one pane)</td></tr>
 <tr><td>Close pane</td><td>closes the pane; reads Close tab when it is the tab's only pane</td></tr>
 </tbody></table></div>
@@ -294,9 +321,12 @@ prev_tab         p, shift+tab           go to the previous tab</code></pre>
 <tr><td>In a git repository: show the changes, have the agent review them, or draft a commit message</td><td><kbd>Ctrl+B</kbd> <kbd>g</kbd></td><td><code>git</code></td></tr>
 <tr><td>Open a layout: tabs, splits and commands, as a file of yours says</td><td><kbd>Ctrl+B</kbd> <kbd>l</kbd></td><td><code>layout</code></td></tr>
 <tr><td>The floating pane: open one over the tab, bring it back, or put it away (it goes on running)</td><td><kbd>Ctrl+B</kbd> <kbd>F</kbd></td><td><code>float</code></td></tr>
+<tr><td>One list of what there is to do and to go to (actions, tabs, layouts, settings, themes, conversations), narrowed as you type</td><td><kbd>Ctrl+B</kbd> <kbd>P</kbd></td><td><code>find_anything</code></td></tr>
+<tr><td>The commands that were run, here and in other sessions: choose one to type it at the prompt</td><td><kbd>Ctrl+B</kbd> <kbd>H</kbd></td><td><code>history</code></td></tr>
+<tr><td>Bring back the tab or pane that was closed last, while it is still kept</td><td><kbd>Ctrl+B</kbd> <kbd>u</kbd></td><td><code>undo_close</code></td></tr>
 <tr><td>Move this pane: then click another pane's middle to change places with it, or near one of its edges to go there</td><td><kbd>Ctrl+B</kbd> <kbd>M</kbd></td><td><code>move_pane</code></td></tr>
 </tbody></table></div>
-<nav class="doc-pager" aria-label="The pages before and after"><a class="prev" href="tabs-and-panes.html"><span>Before</span>Tabs and panes</a><a class="next" href="sessions.html"><span>Next</span>Sessions that come back</a></nav>
+<nav class="doc-pager" aria-label="The pages before and after"><a class="prev" href="tabs-and-panes.html"><span>Before</span>Tabs and panes</a><a class="next" href="finding.html"><span>Next</span>Finding things</a></nav>
 </main>
 <aside class="toc"><p class="menu-title" id="toc-title">On this page</p><nav aria-labelledby="toc-title"><ul><li><a href="#everything-with-the-mouse">Everything with the mouse</a></li><li><a href="#the-menu">The ≡ menu</a></li><li><a href="#right-click-menus">Right-click menus</a></li><li><a href="#how-the-keys-work">How the keys work</a></li><li><a href="#changing-the-keys">Changing the keys</a></li><li><a href="#every-key">Every key</a></li></ul></nav></aside></div>
 <footer class="site-footer">
@@ -310,7 +340,7 @@ prev_tab         p, shift+tab           go to the previous tab</code></pre>
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.14.2 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.15.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

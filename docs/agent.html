@@ -43,7 +43,7 @@
 </div>
 </div>
 </header>
-<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html">Tabs and panes</a></li><li><a href="mouse-and-keys.html">The mouse and the keys</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html" aria-current="page">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html">Changelog</a></li></ul></nav></aside>
+<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html">Tabs and panes</a></li><li><a href="mouse-and-keys.html">The mouse and the keys</a></li><li><a href="finding.html">Finding things</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html" aria-current="page">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html">Changelog</a></li></ul></nav></aside>
 <main class="doc" id="main">
 <h1>The agent</h1>
 <p class="doc-lede">Ask the agent beside your shell. It reads what is there, runs commands in your own shell where you can watch, and asks before it changes things.</p>
@@ -63,7 +63,36 @@
 </ul>
 <p>Each tab has an agent and a conversation of its own; <a href="several-agents.html">Several agents at once</a> is about having more than one at work.</p>
 <p>A reply is shown with its headings, lists, code and emphasis laid out. A table in a reply is drawn as a table (new in 0.11.0): ruled, each column as wide as its widest cell. In a panel too narrow for it, the longest cells wrap inside their columns, and where there is no room even for that, each row is shown as a short list of its cells under their headings. <code>/copy</code> still gives the reply as the model wrote it.</p>
+<p>A block of code that names its language is shown in color (new in 0.15.0): comments, strings, numbers and the language's common words, each in a color of the theme, and a diff's lines by their sign. The names in JSON, YAML and TOML are colored too. Only colors change: not one character moves, and a block that names no language, or one Astrum does not know, is drawn in one color as before.</p>
 <p>The agent works in one pane at a time: the one the keyboard was in when you asked. It stays there until it has finished, so you can move to another pane and carry on working while it does. After that it follows the keyboard again.</p>
+<h2 id="asking-about-something-in-a-pane">Asking about something in a pane</h2>
+<p>You need not describe what is on the screen, or copy it into the prompt:</p>
+<ul>
+<li>Select text in a pane, right-click it → <strong>Ask the agent about the selection</strong>.</li>
+<li>Right-click a command or what it printed → <strong>Ask the agent about this command</strong>. The whole command goes, however far its output runs back into the scrollback.</li>
+</ul>
+<p>The panel opens with the text attached, shown as one line above the prompt (<code>❏ pytest and what it printed (38 lines)</code>). Type your question under it and press <kbd>Enter</kbd>: the two go together. In the conversation the question is shown with that one line, not the text over again. To take it off before sending, click its <code>✕</code>, or press <kbd>Backspace</kbd> with nothing typed.</p>
+<p>Secrets in the text are hidden from the model, as in everything else it is sent. See <a href="#secrets">Secrets</a>.</p>
+<h2 id="copying-from-the-panel">Copying from the panel</h2>
+<p>Text in the panel is selected with the mouse, as it is in a pane:</p>
+<ul>
+<li>Drag across it. When you let go it is copied (where <strong>Copy text as soon as it is selected</strong> is on, as it is unless you turned it off).</li>
+<li>Double-click a word to take it, and click a third time for the line.</li>
+<li>Drag past the top or bottom of the panel and it scrolls, so a selection can be longer than the panel.</li>
+</ul>
+<p>What reaches the clipboard is the text and not its drawing. A long command that the panel folded onto three rows is one line again, and the panel's margin is left out, so it pastes and runs.</p>
+<p>Right-click in the panel for a menu:</p>
+<div class="table"><table>
+<thead><tr><th>Entry</th><th>Does</th></tr></thead>
+<tbody>
+<tr><td>Copy the selection</td><td>copies what is selected</td></tr>
+<tr><td>Copy this reply</td><td>copies the reply under the pointer, whole, as the model wrote it</td></tr>
+<tr><td>Copy this message, Copy this note</td><td>the same for a message of your own, or a note of Astrum's</td></tr>
+<tr><td>Copy this code</td><td>on a block of code: copies the block, without its frame</td></tr>
+<tr><td>Copy this command</td><td>on a command the agent ran: copies its line</td></tr>
+<tr><td>Type it at the prompt</td><td>on a block of code or a command, while the shell is at its prompt: types it there, and does not run it</td></tr>
+</tbody></table></div>
+<p><code>/copy</code> still copies the last reply. A click in the panel still brings the keyboard to it, and the choices of a question are clicked as before.</p>
 <h2 id="what-it-can-see">What it can see</h2>
 <p>The agent is told which operating system, shell and user it is working for. With every message you send, it is also given:</p>
 <ul>
@@ -114,6 +143,26 @@
 </tbody></table></div>
 <p>The level is the session's, and applies to every tab. <strong>ask first</strong> and <strong>auto read-only</strong> are remembered for the sessions that follow. Autopilot lasts until the session ends, so that a new session never starts on it by accident; to have it from the start, set <code>autonomy = &quot;auto&quot;</code> under <code>[agent]</code> in the config file.</p>
 <p>A command counts as look-only when every program on the line is one that only looks (<code>git log</code> does, <code>git commit</code> does not; <code>find</code> without <code>-delete</code> or <code>-exec</code>; <code>tail</code> without <code>-f</code>), and nothing on the line is written to a file with <code>&gt;</code> or run inside <code>$(...)</code>.</p>
+<h3 id="machines-to-be-careful-on">Machines to be careful on</h3>
+<p>Some machines deserve a second look before anything runs on them. You can tell Astrum which, and the agent then asks before everything there, whatever it may do elsewhere.</p>
+<figure><div class="shot"><img class="shot-dark" src="../images/careful-dark.webp" width="2006" height="942" alt="A tab on another machine, build-box, where the agent wants to restart a service. The status bar says CAREFUL and autopilot, and the agent's question reads: Run this command? You asked to be careful on build-box" loading="lazy" decoding="async"><img class="shot-light" src="../images/careful-light.webp" width="2006" height="942" alt="A tab on another machine, build-box, where the agent wants to restart a service. The status bar says CAREFUL and autopilot, and the agent's question reads: Run this command? You asked to be careful on build-box" loading="lazy" decoding="async"></div><figcaption>On a machine to be careful on, the agent asks even on autopilot</figcaption></figure>
+<p>With the mouse: right-click a tab on that machine → <strong>Be careful on this machine (name)</strong>. In the config file, for machines known in advance:</p>
+<pre data-lang="toml"><code>careful = [&quot;prod-*&quot;, &quot;db.example.com&quot;]</code></pre>
+<p><code>*</code> stands for anything. A machine is known by the name it was given to <code>ssh</code>, with and without the user (<code>deploy@prod-1</code>, <code>prod-1</code>), and by the name it gives itself. It counts in each of these:</p>
+<ul>
+<li>a <a href="other-machines.html">tab on another machine</a>;</li>
+<li>a pane you <a href="other-machines.html#taking-the-agent-into-a-shell-you-reached">took the agent into</a>;</li>
+<li>a pane in which you simply ran <code>ssh prod-1</code>, which is known from the command line.</li>
+</ul>
+<p>What changes there:</p>
+<ul>
+<li>The tab's number is red, and the status bar says <code>CAREFUL</code> while the keyboard is in it. A click on that says what it means.</li>
+<li>The agent asks before every command and every change to a file. Autopilot does not apply, nor <strong>auto read-only</strong>, nor the allow list, nor an MCP server's own <code>allow</code>.</li>
+<li><strong>Yes, don't ask again this session</strong> is not among the answers, and the question says why: &quot;You asked to be careful on prod-1.&quot;</li>
+<li>Reading files and searching them is still not asked about. The deny list holds as everywhere.</li>
+</ul>
+<p>A mark made from the menu is every session's: it holds in the others at once, and is kept in <code>state.toml</code>. It comes off where it went on: right-click the tab → <strong>Stop being careful on name</strong>. A machine named in the config file is the file's to take out, and the menu says so. &quot;Forget the choices made here&quot; on the settings screen leaves these marks alone.</p>
+<p>This steers the agent. It does nothing about what you type yourself.</p>
 <h3 id="allow-and-deny-lists">Allow and deny lists</h3>
 <p>Two lists under <code>[agent]</code> in the config file adjust this for particular commands:</p>
 <pre data-lang="toml"><code>[agent]
@@ -237,6 +286,7 @@ compact_limit = 200000   <span class="comment"># 0 removes the cap, leaving only
 <tr><td><code>/mcp</code></td><td>MCP servers: how each is doing, its tools and its log. See <a href="mcp.html">MCP servers</a>.</td></tr>
 <tr><td><code>/skills</code></td><td>The skills there are, and turning one off or on. See <a href="rules-and-skills.html">Rules and skills</a>.</td></tr>
 <tr><td><code>/agents</code></td><td>Every tab's agent at a glance.</td></tr>
+<tr><td><code>/ran</code></td><td>The history of commands, to choose one and type it again; <code>/ran words</code> starts the list narrowed to those words. See <a href="finding.html#the-history-of-commands">Finding things</a>.</td></tr>
 <tr><td><code>/providers</code></td><td>The providers that are configured, and where each one's key comes from.</td></tr>
 <tr><td><code>/key</code></td><td>Store a provider's API key in the system's password store.</td></tr>
 <tr><td><code>/reload</code></td><td>Read the providers again from the config file and the password store.</td></tr>
@@ -248,7 +298,7 @@ compact_limit = 200000   <span class="comment"># 0 removes the cap, leaving only
 <p>Each skill is a command as well, under its own name: <code>/release-notes for 0.6.0</code> has the agent use the skill <code>release-notes</code> for what follows. The menu lists the skills after the commands.</p>
 <nav class="doc-pager" aria-label="The pages before and after"><a class="prev" href="scripting.html"><span>Before</span>Scripts and the command line</a><a class="next" href="providers.html"><span>Next</span>Providers and models</a></nav>
 </main>
-<aside class="toc"><p class="menu-title" id="toc-title">On this page</p><nav aria-labelledby="toc-title"><ul><li><a href="#opening-the-panel">Opening the panel</a></li><li><a href="#asking">Asking</a></li><li><a href="#what-it-can-see">What it can see</a></li><li><a href="#commands-run-in-your-shell">Commands run in your shell</a></li><li><a href="#approvals">Approvals</a></li><li><a href="#how-much-it-does-on-its-own">How much it does on its own</a></li><li><a href="#changes-to-files">Changes to files</a></li><li><a href="#secrets">Secrets</a></li><li><a href="#asking-from-the-shell-prompt">Asking from the shell prompt</a></li><li><a href="#explain-fix-and-watch">Explain, fix and watch</a></li><li><a href="#adding-to-a-task-while-it-works">Adding to a task while it works</a></li><li><a href="#stopping-it">Stopping it</a></li><li><a href="#when-the-provider-is-busy">When the provider is busy</a></li><li><a href="#conversations">Conversations</a></li><li><a href="#long-conversations">Long conversations</a></li><li><a href="#tokens">Tokens</a></li><li><a href="#slash-commands">Slash commands</a></li></ul></nav></aside></div>
+<aside class="toc"><p class="menu-title" id="toc-title">On this page</p><nav aria-labelledby="toc-title"><ul><li><a href="#opening-the-panel">Opening the panel</a></li><li><a href="#asking">Asking</a></li><li><a href="#asking-about-something-in-a-pane">Asking about something in a pane</a></li><li><a href="#copying-from-the-panel">Copying from the panel</a></li><li><a href="#what-it-can-see">What it can see</a></li><li><a href="#commands-run-in-your-shell">Commands run in your shell</a></li><li><a href="#approvals">Approvals</a></li><li><a href="#how-much-it-does-on-its-own">How much it does on its own</a></li><li><a href="#changes-to-files">Changes to files</a></li><li><a href="#secrets">Secrets</a></li><li><a href="#asking-from-the-shell-prompt">Asking from the shell prompt</a></li><li><a href="#explain-fix-and-watch">Explain, fix and watch</a></li><li><a href="#adding-to-a-task-while-it-works">Adding to a task while it works</a></li><li><a href="#stopping-it">Stopping it</a></li><li><a href="#when-the-provider-is-busy">When the provider is busy</a></li><li><a href="#conversations">Conversations</a></li><li><a href="#long-conversations">Long conversations</a></li><li><a href="#tokens">Tokens</a></li><li><a href="#slash-commands">Slash commands</a></li></ul></nav></aside></div>
 <footer class="site-footer">
 <div class="container">
 <div class="footer-grid">
@@ -260,7 +310,7 @@ compact_limit = 200000   <span class="comment"># 0 removes the cap, leaving only
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.14.2 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.15.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

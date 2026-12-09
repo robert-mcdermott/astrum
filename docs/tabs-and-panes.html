@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tabs and panes · Astrum</title>
-<meta name="description" content="Open, name and move tabs, split them into panes, search and copy the scrollback, follow links, and see the pictures programs print.">
+<meta name="description" content="Open, name and move tabs, bring back one you closed, split them into panes, search and copy the scrollback, follow links, and see the pictures programs print.">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f6f7fc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0c16" media="(prefers-color-scheme: dark)">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Astrum">
 <meta property="og:title" content="Tabs and panes">
-<meta property="og:description" content="Open, name and move tabs, split them into panes, search and copy the scrollback, follow links, and see the pictures programs print.">
+<meta property="og:description" content="Open, name and move tabs, bring back one you closed, split them into panes, search and copy the scrollback, follow links, and see the pictures programs print.">
 <meta property="og:url" content="https://robert-mcdermott.github.io/astrum/docs/tabs-and-panes.html">
 <meta property="og:image" content="https://robert-mcdermott.github.io/astrum/images/og.png">
 <meta property="og:image:width" content="1200">
@@ -43,10 +43,10 @@
 </div>
 </div>
 </header>
-<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html" aria-current="page">Tabs and panes</a></li><li><a href="mouse-and-keys.html">The mouse and the keys</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html">Changelog</a></li></ul></nav></aside>
+<div class="docs-layout"><aside class="docs-sidebar"><button class="btn docs-menu-toggle" type="button" aria-expanded="false" aria-controls="docs-nav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> The documentation</button><nav id="docs-nav" aria-label="The documentation"><p class="menu-title"><a href="index.html">Overview</a></p><p class="menu-title">Start here</p><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="install.html">Install</a></li></ul><p class="menu-title">Using Astrum</p><ul><li><a href="tabs-and-panes.html" aria-current="page">Tabs and panes</a></li><li><a href="mouse-and-keys.html">The mouse and the keys</a></li><li><a href="finding.html">Finding things</a></li><li><a href="sessions.html">Sessions that come back</a></li><li><a href="login-service.html">The login service</a></li><li><a href="layouts.html">Layouts</a></li><li><a href="other-machines.html">Tabs on other machines</a></li><li><a href="scripting.html">Scripts and the command line</a></li></ul><p class="menu-title">The agent</p><ul><li><a href="agent.html">The agent</a></li><li><a href="providers.html">Providers and models</a></li><li><a href="rules-and-skills.html">Rules and skills</a></li><li><a href="mcp.html">MCP servers</a></li><li><a href="several-agents.html">Several agents, and what needs you</a></li></ul><p class="menu-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="themes.html">Themes</a></li><li><a href="troubleshooting.html">Troubleshooting</a></li><li><a href="manual.html">The manual page</a></li><li><a href="changelog.html">Changelog</a></li></ul></nav></aside>
 <main class="doc" id="main">
 <h1>Tabs and panes</h1>
-<p class="doc-lede">Open, name and move tabs, split them into panes, search and copy the scrollback, follow links, and see the pictures programs print.</p>
+<p class="doc-lede">Open, name and move tabs, bring back one you closed, split them into panes, search and copy the scrollback, follow links, and see the pictures programs print.</p>
 <h2 id="tabs">Tabs</h2>
 <p>Each tab has a shell of its own, which keeps running whether you are looking at it or not.</p>
 <div class="table"><table>
@@ -58,6 +58,9 @@
 <tr><td>Rename a tab</td><td>right-click it → Rename</td><td><kbd>Ctrl+B</kbd> <kbd>,</kbd></td></tr>
 <tr><td>Move a tab</td><td>drag it along the tab bar, or right-click it → Move left / Move right</td><td><kbd>Ctrl+B</kbd> <kbd>&lt;</kbd> / <kbd>&gt;</kbd></td></tr>
 <tr><td>Close a tab</td><td>click its <code>✕</code>, middle-click it, or right-click it → Close tab</td><td><code>exit</code> in its shell, or <kbd>Ctrl+B</kbd> <kbd>x</kbd> in its last pane</td></tr>
+<tr><td>Bring back a tab or pane you just closed</td><td>click <code>undo</code> on the status bar, or <code>≡ menu</code> → Bring back what was closed</td><td><kbd>Ctrl+B</kbd> <kbd>u</kbd></td></tr>
+<tr><td>Give a tab a color</td><td>right-click it → Color…</td><td></td></tr>
+<tr><td>Show the tabs as a list down the side</td><td><code>≡ menu</code> → Settings → Tabs are shown</td><td><code>tabs = &quot;side&quot;</code> in the config file</td></tr>
 </tbody></table></div>
 <h3 id="opening-a-tab">Opening a tab</h3>
 <p>A new tab starts in the directory of the pane you were in, so <code>+</code> is the quick way to get a second shell in the same project. A new tab opened from a <a href="other-machines.html">tab on another machine</a> is on this machine; to open another there, use <code>≡ menu</code> → New tab on another machine… again.</p>
@@ -70,8 +73,33 @@
 <h3 id="moving-a-tab">Moving a tab</h3>
 <p>Press on a tab, hold the button, and drag it along the tab bar: it takes the place of each tab it passes over. Right-click a tab for Move left and Move right, or press <kbd>Ctrl+B</kbd> <kbd>&lt;</kbd> and <kbd>Ctrl+B</kbd> <kbd>&gt;</kbd> to move the tab you are in.</p>
 <h3 id="closing-a-tab">Closing a tab</h3>
-<p>Click the tab's <code>✕</code>, middle-click the tab, or right-click it and choose Close tab. The tab closes at once, and its shells end along with whatever was running in them. Typing <code>exit</code> in a tab's only shell closes it too.</p>
+<p>Click the tab's <code>✕</code>, middle-click the tab, or right-click it and choose Close tab. Typing <code>exit</code> in a tab's only shell closes it too.</p>
 <p>Closing the last tab ends the session for good: nothing of it is kept, and the next <code>astrum</code> starts a fresh one. To leave with everything still running, detach instead. See <a href="sessions.html#when-a-session-ends-for-good">Sessions that come back</a>.</p>
+<h3 id="bringing-back">Bringing back what you closed</h3>
+<p>A tab or pane you close is not ended at once. It is taken off the screen and kept for a minute, still running, and the status bar says so: <code>closed &quot;npm&quot; · undo</code>. Click <code>undo</code> (or <code>≡ menu</code> → Bring back what was closed, or <kbd>Ctrl+B</kbd> <kbd>u</kbd>) and it is back where it was: a tab in its place in the bar, a pane in its place among the splits, with everything in it as it was. One slip on a <code>✕</code> no longer costs what was running there.</p>
+<p>When the minute is up, its shells are ended. Until then they go on running, so a tab closed to stop what runs in it stops when the time is up and not at once. Close several things and <code>undo</code> brings them back one at a time, the last one first.</p>
+<p>Not kept, and closed at once as before:</p>
+<ul>
+<li>a shell that ended by itself: <code>exit</code>, or a program that was the tab's only one finishing;</li>
+<li>the last tab of a session, since closing it ends the session;</li>
+<li>a tab or pane on <a href="other-machines.html">another machine</a>;</li>
+<li>anything at all once the session is stopped, or moved onto a new Astrum by <code>astrum upgrade</code>.</li>
+</ul>
+<p><code>undo_close_secs</code> in the config file sets the time. <code>0</code> closes everything at once, as before 0.15.0.</p>
+<h3 id="a-color-for-a-tab">A color for a tab</h3>
+<p>Right-click a tab → <strong>Color…</strong> and choose red, yellow, green, blue, the theme's color or its second color. The tab gets a bar of that color before its number, in the tab bar and in the list at the side, and keeps it through restarts. Nothing else about the tab changes. Choose <strong>No color</strong> to take it off.</p>
+<h3 id="tabs-at-the-side">Tabs in a list down the side</h3>
+<p>The tab bar has room for a number and a name. With several tabs that each have an agent at work, there is more to say than that. <code>≡ menu</code> → Settings → <strong>Tabs are shown</strong>, clicked until it says &quot;in a list down the side&quot; (<code>tabs = &quot;side&quot;</code> in the config file), puts the tabs in a column at the left instead:</p>
+<figure><div class="shot"><img class="shot-dark" src="../images/sidetabs-dark.webp" width="2331" height="1197" alt="A terminal window running Astrum with the tabs listed down the left side: tab 1, inventory, whose agent is asking to edit a file; tab 2, npm, whose agent is running a build; and tab 3, notes, which is finished. The rest of the window shows a failed test run and the agent panel asking to make the fix" loading="lazy" decoding="async"><img class="shot-light" src="../images/sidetabs-light.webp" width="2331" height="1197" alt="A terminal window running Astrum with the tabs listed down the left side: tab 1, inventory, whose agent is asking to edit a file; tab 2, npm, whose agent is running a build; and tab 3, notes, which is finished. The rest of the window shows a failed test run and the agent panel asking to make the fix" loading="lazy" decoding="async"></div><figcaption>The tabs in a list down the side, each with what it is doing</figcaption></figure>
+<ul>
+<li>Each tab has its number, its mark, its name and its <code>✕</code>, and under them a line saying what it is doing: what its agent is asking, the command its agent is running, what one of its panes says, or else its folder or the program running there, and how many panes it has.</li>
+<li>Click a tab to go to it, its <code>✕</code> to close it, and <code>+ new tab</code> under the last one for another. Drag a tab up or down to move it, and right-click it for its menu, as in the bar.</li>
+<li>The session's name is at the top. Click it for the <a href="sessions.html">sessions</a>.</li>
+<li>The row the tab bar had goes to the shell.</li>
+</ul>
+<p>The list takes 24 columns (<code>tabs_width</code>). Click <code>«</code> at its top to fold it to five, which keep the numbers and the marks; <code>»</code> opens it again. Whether it is folded is remembered (<code>tabs_folded</code>).</p>
+<p>In a window narrower than 70 columns there is no room for a list, and the tab bar is shown as before. With more tabs than rows, each tab takes one row; with more than that, the ones around the tab in front are shown. Where the agent panel goes <a href="agent.html#opening-the-panel">beside the shell by itself</a>, it does so from 140 columns of what the list leaves.</p>
+<p>Until you choose it, nothing changes: the tab bar along the top is how Astrum starts.</p>
 <h3 id="what-the-tab-bar-shows">What the tab bar shows</h3>
 <p>A tab can carry a mark before its name, so that you know what is going on in tabs you are not looking at:</p>
 <div class="table"><table>
@@ -84,6 +112,7 @@
 <tr><td><code>●</code>, in the accent color</td><td>something happened there while you were away: a command finished, or a program rang the bell</td></tr>
 <tr><td><code>●</code>, in yellow</td><td>a command is running there</td></tr>
 </tbody></table></div>
+<p>A tab on a <a href="agent.html#machines-to-be-careful-on">machine you asked to be careful on</a> has its number in red.</p>
 <p>The marks for what happened while you were away go once you look at the tab. If there are more tabs than fit, the bar ends with <code>…</code>. In a named session, the session's name is at the right-hand end of the bar. <a href="several-agents.html">Several agents at once</a> has more on following the agents of several tabs.</p>
 <h2 id="panes">Panes</h2>
 <p>A tab can be split into panes, each with a shell of its own, and split again as often as there is room.</p>
@@ -117,7 +146,10 @@
 <h3 id="zooming">Zooming</h3>
 <p>Zoom lets one pane fill the whole tab for a while; the others are hidden, not stopped, and carry on running. The status bar says so while it lasts (<code>⤢ zoomed · 1 of 3 panes</code>). Right-click and choose Unzoom, or press <kbd>Ctrl+B</kbd> <kbd>z</kbd> again, to bring them back. Splitting a zoomed tab brings the others back first. Zoom is only offered in a tab with more than one pane.</p>
 <h3 id="closing-a-pane">Closing a pane</h3>
-<p>Right-click the pane and choose Close pane, press <kbd>Ctrl+B</kbd> <kbd>x</kbd>, or type <code>exit</code> in its shell. Its shell ends, and the pane next to it takes the space. Closing the last pane of a tab closes the tab.</p>
+<p>Right-click the pane and choose Close pane, press <kbd>Ctrl+B</kbd> <kbd>x</kbd>, or type <code>exit</code> in its shell. The pane next to it takes the space. Closing the last pane of a tab closes the tab.</p>
+<p>A pane closed from the menu or with the key can be <a href="#bringing-back">brought back</a> for a minute, like a tab: <code>undo</code> on the status bar puts it back beside the panes it was among.</p>
+<h3 id="dimming-the-other-panes">Dimming the other panes</h3>
+<p>In a tab with several panes, the divider is lit along the one the keyboard is in. To make it stand out more, <code>≡ menu</code> → Settings → <strong>Dim the panes the keyboard is not in</strong> (<code>dim_panes = true</code>) draws the others fainter. With a theme that colors what programs print, each color goes part of the way to the background; with your terminal's own colors, the text is drawn faint. Pictures are left as they are. It is off unless you turn it on.</p>
 <h3 id="a-floating-pane">A floating pane</h3>
 <p>For a quick command without disturbing the splits, a tab can have one pane that floats over the others.</p>
 <div class="table"><table>
@@ -177,6 +209,14 @@
 <li><strong>Copy it with the command</strong> copies the prompt and the command line too.</li>
 </ul>
 <p>What was copied is shown selected for a moment, so you can see it was the right one.</p>
+<p>The same menu has <strong>Ask the agent about this command</strong>, which hands the command and what it printed to <a href="agent.html#asking-about-something-in-a-pane">the agent</a> with your question, and <strong>Save this command and its output…</strong>.</p>
+<h3 id="saving-a-command">A command and its output, saved to a file</h3>
+<p>Right-click a command or its output → <strong>Save this command and its output…</strong>, then choose:</p>
+<ul>
+<li><strong>Save it as text</strong>: the prompt, the command and what it printed, as plain text.</li>
+<li><strong>Save it as a web page, with its colors</strong>: the same as a page any browser opens, drawn in the colors it had on screen. Good for a failed test run or a diff that is to go into a ticket or a message.</li>
+</ul>
+<p>The file is written to your Downloads folder, or your home folder where there is no Downloads; <code>save_dir</code> in the config file names another place. It is named after the command and the time (<code>astrum-cargo-test-20261209-141502.html</code>), nothing is ever overwritten, and its path is copied, ready to paste. Secrets are taken out first, as they are for the model: see <a href="agent.html#secrets">Secrets</a>.</p>
 <h3 id="from-prompt-to-prompt">From prompt to prompt</h3>
 <p>Scrolled back with the mouse, right-click the pane → <strong>Previous prompt</strong> or <strong>Next prompt</strong> to move the view from one command to the next; in copy mode, <kbd>[</kbd> and <kbd>]</kbd> do the same with the cursor.</p>
 <h3 id="the-history-in-your-editor">The history in your editor</h3>
@@ -264,7 +304,7 @@
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.14.2 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.15.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>
