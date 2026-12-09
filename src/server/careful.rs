@@ -51,7 +51,7 @@ impl Server {
     /// The machine a pane's shell is on, if it is one to be careful on.
     pub fn careful_on(&self, pane: &Pane) -> Option<String> {
         let names = self.machine_names(pane);
-        let marked = self.cfg.careful.iter().chain(&self.cfg.state.careful).any(|pattern| names.iter().any(|name| matches(pattern, name)));
+        let marked = self.cfg.careful.iter().chain(self.cfg.state.careful.iter().flatten()).any(|pattern| names.iter().any(|name| matches(pattern, name)));
         if marked { names.into_iter().next() } else { None }
     }
 
@@ -84,14 +84,16 @@ impl Server {
         let names = self.machine_names(pane);
         let Some(name) = names.first().cloned() else { return };
         if self.careful_on(pane).is_none() {
-            self.cfg.state.careful.push(name.clone());
+            self.cfg.state.careful.get_or_insert_with(Vec::new).push(name.clone());
             self.cfg.save_state();
             self.toast(format!("Careful on {name}: the agent asks before every command and change there, autopilot or not"));
         } else {
-            let before = self.cfg.state.careful.len();
-            self.cfg.state.careful.retain(|pattern| !names.iter().any(|n| matches(pattern, n)));
-            if self.cfg.state.careful.len() != before {
-                self.cfg.save_state();
+            if let Some(marks) = self.cfg.state.careful.as_mut() {
+                let before = marks.len();
+                marks.retain(|pattern| !names.iter().any(|n| matches(pattern, n)));
+                if marks.len() != before {
+                    self.cfg.save_state();
+                }
             }
             // (What the config file marks is the file's to unmark.)
             match self.careful_on(self.tabs[idx].panes.focused()) {

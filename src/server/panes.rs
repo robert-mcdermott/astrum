@@ -551,7 +551,7 @@ impl Panes {
     }
 
     /// A pane that was taken out with `take` comes back: where it sat, if
-    /// any of its neighbours are still here, else beside the pane the
+    /// any of its neighbors are still here, else beside the pane the
     /// keyboard is in. The keyboard goes to it.
     pub fn put(&mut self, pane: Pane, seat: Option<Seat>) {
         let id = pane.id;

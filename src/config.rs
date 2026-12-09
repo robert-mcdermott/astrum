@@ -449,9 +449,11 @@ pub struct State {
     pub tabs_folded: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dim_panes: Option<bool>,
-    /// Machines marked from a tab's menu as ones to be careful on.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub careful: Vec<String>,
+    /// Machines marked from a tab's menu as ones to be careful on. (An
+    /// empty list is a choice too, and is written: the last mark taken
+    /// off has to stay off.)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub careful: Option<Vec<String>>,
     pub restore: Option<Restore>,
     pub ask_prefix: Option<String>,
     pub natural_language: Option<bool>,

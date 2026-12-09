@@ -7331,7 +7331,12 @@ fn on_a_machine_to_be_careful_on_the_agent_asks_first_autopilot_or_not() {
     let (col, row) = c.position_of("Stop being careful on farbox").unwrap();
     c.click(col + 2, row);
     c.wait_until("the mark gone", |c| !c.lines()[39].contains("CAREFUL"));
+    // (And it stays gone: the settings are read again, and it is not back.)
+    assert!(!std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("farbox"));
     let config = std::fs::read_to_string(sb.root.join("cfg/config.toml")).unwrap();
+    sb.write_config(&format!("{config}\n# read again\n"));
+    c.wait_for("Settings reloaded");
+    assert!(!c.lines()[39].contains("CAREFUL"), "{}", c.lines()[39]);
     sb.write_config(&format!("careful = [\"far*\"]\n{config}"));
     c.wait_until("careful again, by the file", |c| c.lines()[39].contains("CAREFUL"));
     c.right_click(c.find_on_row(0, " 2 ").unwrap() + 1, 0);
