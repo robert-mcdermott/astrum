@@ -3160,27 +3160,35 @@ window." Until now `/copy` gave the last reply whole, and that was all.
   already went on with the wheel and the arrow keys in a short window;
   now the frame says so too, with `▼ more` and `▲ more` to click
 
-### Slice 4: finding anything, and a list of tabs at the side
+### Slice 4: finding anything, and a list of tabs at the side — done
 
-- [ ] **Find anything.** `≡ menu` → Find anything… : one list, filtered
-      as you type, of what the menu does, the tabs, the layouts, the
-      settings, the themes and the saved conversations. Choosing one does
-      it or goes there
-- [ ] **Tabs in a list at the side,** by choice: Settings → Tabs are
+- [x] **Find anything.** `≡ menu` → Find anything… (or the prefix, then
+      `P`): one list, filtered as you type, of what the keys do (with
+      their keys), the tabs, the layouts, the settings, the themes and
+      the saved conversations. Choosing one does it or goes there; a
+      setting opens the settings at its row. Words narrow a list in any
+      order now, here and in every other list that filters
+- [x] **Tabs in a list at the side,** by choice: Settings → Tabs are
       shown (`tabs = "side"`). A column at the left takes the place of
-      the tab bar's row: each tab on a row of its own with its number,
-      its mark, its name and its `✕`, and under it what it is doing (its
-      folder and branch, or what its agent is asking). The session's name
-      is at the top and `+` at the bottom
-- [ ] The list folds to a few columns that keep the numbers and the
-      marks: a click on its top row, and again to open it. In a window
-      too narrow for it the tab bar is shown as before
-- [ ] Until it is chosen nothing changes: `tabs = "top"` is the default,
+      the tab bar's row: each tab with its number, its mark, its name and
+      its `✕`, and under it what it is doing (what its agent is asking or
+      doing, what a pane of it says, or else its folder or what runs
+      there, and how many panes). The session's name is at the top and
+      `+ new tab` under the last tab. `tabs_width` (24) is its width
+- [x] The list folds to five columns that keep the numbers and the
+      marks: a click on `«` at its top, and on `»` to open it
+      (`tabs_folded`, remembered). In a window narrower than 70 columns
+      the tab bar is shown as before. With many tabs each takes one row,
+      and in a window too short for them all, those around the one in
+      front are shown
+- [x] Until it is chosen nothing changes: `tabs = "top"` is the default,
       and every window is drawn cell for cell as it was
-- [ ] Tests: with the list off a frame is what it was; with it on, a
-      click on a row goes to that tab, its `✕` closes it, the panes are
-      narrower by the list's width and a click in a pane still lands in
-      the right cell
+- [x] Tests: with the list on, a click on a row goes to that tab, its `✕`
+      closes it, the shell has the list's columns less and the bar's row
+      more, and what is dragged across in a pane is what is copied. (With
+      it off, every other test is the test that a frame is what it was)
+- The agent's panel goes beside the shell by itself (`agent_panel =
+  "auto"`) from 140 columns of what the list leaves, not of the window
 
 ### Slice 5: looks
 

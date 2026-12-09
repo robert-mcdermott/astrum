@@ -86,6 +86,17 @@ pub enum TabTitle {
     Folder,
 }
 
+/// Where the tabs are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum TabsAt {
+    /// In a bar along the top of the window.
+    #[default]
+    Top,
+    /// In a list down its left side, with what each tab is doing.
+    Side,
+}
+
 /// From this many columns, `Dock::Auto` puts the panel beside the shell.
 pub const WIDE_TERMINAL: u16 = 140;
 
@@ -338,6 +349,11 @@ pub struct Config {
     pub undo_close_secs: u64,
     /// Keep the commands that are run, from session to session (see
     /// `history`), and for how many days. 0 days: for good.
+    /// Where the tabs are shown: `top` (a bar), or `side` (a list down
+    /// the left, `tabs_width` columns wide, which folds to a few).
+    pub tabs: TabsAt,
+    pub tabs_width: u16,
+    pub tabs_folded: bool,
     pub history: bool,
     pub history_days: u64,
     /// Where "Save this command and its output" writes. Empty: the
@@ -387,6 +403,9 @@ impl Default for Config {
             git_status: true,
             done_after_secs: 10,
             undo_close_secs: 60,
+            tabs: TabsAt::Top,
+            tabs_width: 24,
+            tabs_folded: false,
             history: true,
             history_days: 90,
             save_dir: String::new(),
@@ -417,6 +436,10 @@ pub struct State {
     pub tab_title: Option<TabTitle>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub history: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<TabsAt>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tabs_folded: Option<bool>,
     pub restore: Option<Restore>,
     pub ask_prefix: Option<String>,
     pub natural_language: Option<bool>,
@@ -583,6 +606,12 @@ impl Config {
         }
         if let Some(v) = state.history {
             self.history = v;
+        }
+        if let Some(v) = state.tabs {
+            self.tabs = v;
+        }
+        if let Some(v) = state.tabs_folded {
+            self.tabs_folded = v;
         }
         if let Some(v) = state.restore {
             self.restore = v;
@@ -788,6 +817,9 @@ tab_title = "program"     # what a tab is named after: program: what runs in it,
 copy_on_select = true     # text selected with the mouse is copied when the button is let go
 git_status = true         # in a git repository, the status bar shows the branch beside the folder, and what has changed
 done_after_secs = 10      # a command running this long in a pane you can't see is marked at work, and says when it ends; 0: never
+tabs = "top"              # where the tabs are: "top" (a bar), or "side" (a list down the left side, with what each tab is doing; a click on its « folds it to a few columns)
+tabs_width = 24           # ...and how many columns that list takes when it is not folded
+tabs_folded = false       # ...and whether it starts folded
 history = true            # keep the commands that are run (not their output), to find again: ≡ menu → History of commands…
 history_days = 90         # ...for this many days; 0: for good
 # save_dir = "~/Downloads" # where right-click → "Save this command and its output…" writes; unset: Downloads if there is one, else your home folder

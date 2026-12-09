@@ -43,20 +43,31 @@ pub struct Layout {
 /// Where everything goes. `side`, when the agent panel is docked beside the
 /// shell, is the share of the width it takes, in thousandths; otherwise the
 /// panel sits below the shell and takes `panel_pct` of the height.
-pub fn layout(cols: u16, rows: u16, panel: bool, panel_pct: u16, side: Option<u16>, status_bar: bool) -> Layout {
+///
+/// `tabs_w` is the width of the list of tabs down the left side, where
+/// there is one: it takes those columns for the whole height, and the row
+/// the tab bar would have had goes to the shell. With 0 the tabs are in
+/// the bar along the top.
+pub fn layout(cols: u16, rows: u16, panel: bool, panel_pct: u16, side: Option<u16>, status_bar: bool, tabs_w: u16) -> Layout {
     let status_h = if status_bar && rows >= 6 { 1 } else { 0 };
-    let body = rows.saturating_sub(1 + status_h).max(1);
     let status = (status_h > 0).then(|| Rect::new(0, rows - 1, cols, 1));
-    let tabbar = Rect::new(0, 0, cols, 1);
+    // The tabs, and what is left for everything else.
+    let (tabbar, area) = if tabs_w > 0 && tabs_w < cols {
+        let h = rows.saturating_sub(status_h).max(1);
+        (Rect::new(0, 0, tabs_w, h), Rect::new(tabs_w, 0, cols - tabs_w, h))
+    } else {
+        (Rect::new(0, 0, cols, 1), Rect::new(0, 1, cols, rows.saturating_sub(1 + status_h).max(1)))
+    };
+    let body = area.height;
     // Beside the shell, if both keep a usable width.
-    if let (true, Some(share)) = (panel && cols >= 80, side) {
-        let panel_w = (((cols as u32 * share as u32 + 500) / 1000) as u16).clamp(36, cols - 41);
-        let pane_w = cols - panel_w - 1;
+    if let (true, Some(share)) = (panel && area.width >= 80, side) {
+        let panel_w = (((cols as u32 * share as u32 + 500) / 1000) as u16).clamp(36, area.width - 41);
+        let pane_w = area.width - panel_w - 1;
         return Layout {
             tabbar,
-            pane: Rect::new(0, 1, pane_w, body),
-            panel: Some(Rect::new(pane_w + 1, 1, panel_w, body)),
-            edge: Some(Rect::new(pane_w, 1, 1, body)),
+            pane: Rect::new(area.x, area.y, pane_w, body),
+            panel: Some(Rect::new(area.x + pane_w + 1, area.y, panel_w, body)),
+            edge: Some(Rect::new(area.x + pane_w, area.y, 1, body)),
             status,
         };
     }
@@ -70,12 +81,17 @@ pub fn layout(cols: u16, rows: u16, panel: bool, panel_pct: u16, side: Option<u1
     let pane_h = body - panel_h;
     Layout {
         tabbar,
-        pane: Rect::new(0, 1, cols, pane_h),
-        panel: (panel_h > 0).then(|| Rect::new(0, 1 + pane_h, cols, panel_h)),
+        pane: Rect::new(area.x, area.y, area.width, pane_h),
+        panel: (panel_h > 0).then(|| Rect::new(area.x, area.y + pane_h, area.width, panel_h)),
         edge: None,
         status,
     }
 }
+
+/// The narrowest window in which the tabs can be a list at the side.
+pub const SIDE_TABS_FROM: u16 = 70;
+/// How many columns that list takes when it is folded.
+pub const SIDE_TABS_FOLDED: u16 = 5;
 
 pub fn tab_title(tab: &Tab, by: TabTitle) -> String {
     if let Some(name) = &tab.name {
@@ -168,7 +184,11 @@ pub fn draw(s: &mut Server, buf: &mut Buffer) -> Option<Cursor> {
     let panel_visible = s.tabs[active].agent.visible;
     let l = s.layout(panel_visible);
 
-    draw_tabbar(s, &th, l.tabbar, buf, &mut hits);
+    if l.tabbar.height > 1 {
+        draw_tabs_side(s, &th, l.tabbar, buf, &mut hits);
+    } else {
+        draw_tabbar(s, &th, l.tabbar, buf, &mut hits);
+    }
 
     let mut cursor = draw_panes(s, &th, l.pane, buf, &mut hits);
     if s.tabs[active].focus != Focus::Shell {
@@ -289,29 +309,7 @@ fn draw_tabbar(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
         let start = x;
         let num_style = if is_active && !th.flat { base.fg(th.accent) } else { base };
         x = put(buf, x, y, &format!(" {} ", i + 1), num_style, end);
-        // Activity marker: agent working, command running, or unseen output.
-        // (An agent waiting for an answer is told apart from one at work,
-        // and one that finished while the tab was not in front is marked.)
-        // (And the same for what its panes say: one needs you, or has
-        // finished or failed while nobody could see it.)
-        use crate::signal::Need;
-        let panes = s.panes_say(i).map(|said| (said.need, said.news));
-        let marker = if tab.agent.approval.is_some() || matches!(panes, Some((Need::NeedsYou, _))) {
-            Some(("?", th.yellow))
-        } else if tab.agent.busy {
-            Some((SPINNER[s.ui.spinner % SPINNER.len()], th.accent2))
-        } else if (tab.agent.unseen && matches!(&tab.agent.ended, Some((_, crate::server::session::Ended::Failed(_))))) || panes == Some((Need::Failed, true)) {
-            Some(("✗", th.red))
-        } else if tab.agent.unseen || panes == Some((Need::Done, true)) {
-            Some(("✓", th.green))
-        } else if tab.activity {
-            Some(("●", th.accent))
-        } else if (tab.panes.iter().any(|p| p.is_busy()) || matches!(panes, Some((Need::Working, _)))) && !is_active {
-            Some(("●", th.yellow))
-        } else {
-            None
-        };
-        if let Some((glyph, color)) = marker {
+        if let Some((glyph, color)) = tab_marker(s, th, i, tab, is_active) {
             x = put(buf, x, y, glyph, base.fg(color), end);
             x = put(buf, x, y, " ", base, end);
         }
@@ -335,6 +333,158 @@ fn draw_tabbar(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
         let hovered = s.ui.hover == Some(Hit::SessionName);
         put(buf, end - right_w, y, &session, hover_bg(th, bar.fg(th.muted), hovered), end);
         hits.push((Rect::new(end - right_w, y, right_w, 1), Hit::SessionName));
+    }
+}
+
+/// A tab's activity marker: agent working, command running, or unseen
+/// output. (An agent waiting for an answer is told apart from one at work,
+/// and one that finished while the tab was not in front is marked. And the
+/// same for what its panes say: one needs you, or has finished or failed
+/// while nobody could see it.)
+fn tab_marker(s: &Server, th: &Theme, i: usize, tab: &Tab, is_active: bool) -> Option<(&'static str, Color)> {
+    use crate::signal::Need;
+    let panes = s.panes_say(i).map(|said| (said.need, said.news));
+    if tab.agent.approval.is_some() || matches!(panes, Some((Need::NeedsYou, _))) {
+        Some(("?", th.yellow))
+    } else if tab.agent.busy {
+        Some((SPINNER[s.ui.spinner % SPINNER.len()], th.accent2))
+    } else if (tab.agent.unseen && matches!(&tab.agent.ended, Some((_, crate::server::session::Ended::Failed(_))))) || panes == Some((Need::Failed, true)) {
+        Some(("✗", th.red))
+    } else if tab.agent.unseen || panes == Some((Need::Done, true)) {
+        Some(("✓", th.green))
+    } else if tab.activity {
+        Some(("●", th.accent))
+    } else if (tab.panes.iter().any(|p| p.is_busy()) || matches!(panes, Some((Need::Working, _)))) && !is_active {
+        Some(("●", th.yellow))
+    } else {
+        None
+    }
+}
+
+/// What a tab is doing, in a few words, for the line under its name in the
+/// list at the side: its agent's question or work, what a pane of it says,
+/// or else where its shell is and what runs there.
+fn tab_doing(s: &Server, th: &Theme, i: usize, tab: &Tab, room: usize) -> (String, Color) {
+    use crate::server::agents_ops::{headline, Doing};
+    match s.doing(i) {
+        Doing::Asks { first, .. } => return (truncate(&if first.is_empty() { "the agent asks".to_string() } else { format!("agent asks: {first}") }, room), th.yellow),
+        Doing::Working { status, .. } => return (truncate(&format!("agent: {status}"), room), th.accent2),
+        Doing::Following => return (truncate("agent: following a command", room), th.accent2),
+        _ => {}
+    }
+    if let Some(said) = s.panes_say(i) {
+        return (truncate(&headline(said), room), th.subtext);
+    }
+    let pane = tab.panes.focused();
+    let place = pane.cwd.as_ref().filter(|_| pane.integrated).map(|cwd| if pane.there().is_some() { cwd.clone() } else { paths::tildify(cwd) });
+    // (Whichever of the two the tab's name does not already say.)
+    let named_by_folder = tab.name.is_none() && (s.cfg.tab_title == TabTitle::Folder || pane.running_cmd().is_none());
+    let panes = if tab.panes.len() > 1 { format!("{} panes · ", tab.panes.len()) } else { String::new() };
+    let room = room.saturating_sub(width(&panes));
+    let text = match (pane.running_cmd(), place) {
+        (Some(cmd), _) if named_by_folder || tab.name.is_some() => truncate(cmd, room),
+        // (Not the name over again, where the name is all there is to say.)
+        (_, Some(place)) if place == tab_title(tab, s.cfg.tab_title) => (if pane.at_prompt() { "at the prompt" } else { "" }).to_string(),
+        // (Of a long path, the end is what tells one from another.)
+        (_, Some(place)) => truncate_left(&place, room),
+        (Some(cmd), None) => truncate(cmd, room),
+        (None, None) => String::new(),
+    };
+    (format!("{panes}{text}").trim_end_matches(" · ").to_string(), th.muted)
+}
+
+/// The tabs as a list down the left side of the window, in place of the
+/// bar along the top: for each its number, its marker and its name, and
+/// under that what it is doing. The top row has the session's name and the
+/// button that folds the list to a few columns (numbers and markers only).
+fn draw_tabs_side(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Vec<(Rect, Hit)>) {
+    let bar = Style::default().fg(th.subtext).bg(th.bar);
+    fill(buf, area, bar);
+    // The line between the list and everything else.
+    let edge = area.x + area.width - 1;
+    for y in area.y..area.y + area.height {
+        if let Some(cell) = buf.cell_mut((edge, y)) {
+            cell.set_symbol("│");
+            cell.set_style(bar.fg(th.border));
+        }
+    }
+    let (x0, end) = (area.x, edge);
+    let w = (end - x0) as usize;
+    let folded = s.cfg.tabs_folded;
+    let fold_style = hover_bg(th, bar.fg(th.accent2).add_modifier(Modifier::BOLD), s.ui.hover == Some(Hit::FoldTabs));
+
+    // The top row.
+    let y = area.y;
+    if folded {
+        put(buf, x0, y, &format!("{:^w$}", "»"), fold_style, end);
+        hits.push((Rect::new(x0, y, w as u16, 1), Hit::FoldTabs));
+    } else {
+        let x = put(buf, x0, y, " ✦ ", Style::default().fg(th.accent).bg(th.bar).add_modifier(Modifier::BOLD), end);
+        let name = format!("{} ▾", truncate(&s.session, w.saturating_sub(9)));
+        let stop = put(buf, x, y, &name, hover_bg(th, bar.fg(th.muted), s.ui.hover == Some(Hit::SessionName)), end);
+        hits.push((Rect::new(x0, y, stop - x0, 1), Hit::SessionName));
+        let fx = end.saturating_sub(3);
+        put(buf, fx, y, " « ", fold_style, end);
+        hits.push((Rect::new(fx, y, 3, 1), Hit::FoldTabs));
+    }
+
+    // The tabs: two rows each where there is room for that, else one; and
+    // in a window too short for them all, those around the one in front.
+    let room = area.height.saturating_sub(2) as usize;
+    let n = s.tabs.len();
+    let each = if !folded && n * 2 <= room { 2 } else { 1 };
+    let shown = (room / each).min(n);
+    let first = s.active.min(n.saturating_sub(1)).saturating_sub(shown.saturating_sub(1)).min(n.saturating_sub(shown));
+    let mut y = area.y + 1;
+    for (i, tab) in s.tabs.iter().enumerate().skip(first).take(shown) {
+        let is_active = i == s.active;
+        let hovered = s.ui.hover == Some(Hit::Tab(i)) || s.ui.hover == Some(Hit::CloseTab(i));
+        let base = if is_active {
+            if th.flat { Style::default().add_modifier(Modifier::BOLD | Modifier::REVERSED) } else { Style::default().fg(th.text).bg(th.surface).add_modifier(Modifier::BOLD) }
+        } else {
+            hover_bg(th, bar, hovered)
+        };
+        fill(buf, Rect::new(x0, y, w as u16, each as u16), base);
+        let marker = tab_marker(s, th, i, tab, is_active);
+        let num_style = if is_active && !th.flat { base.fg(th.accent) } else { base };
+        if folded {
+            let x = put(buf, x0, y, &format!("{:>2} ", i + 1), num_style, end);
+            if let Some((glyph, color)) = marker {
+                put(buf, x, y, glyph, base.fg(color), end);
+            }
+            hits.push((Rect::new(x0, y, w as u16, 1), Hit::Tab(i)));
+            y += 1;
+            continue;
+        }
+        let mut x = put(buf, x0, y, &format!(" {} ", i + 1), num_style, end);
+        if let Some((glyph, color)) = marker {
+            x = put(buf, x, y, glyph, base.fg(color), end);
+            x = put(buf, x, y, " ", base, end);
+        }
+        let close = end.saturating_sub(3);
+        put(buf, x, y, &truncate(&tab_title(tab, s.cfg.tab_title), close.saturating_sub(x) as usize), base, close);
+        let close_hover = s.ui.hover == Some(Hit::CloseTab(i));
+        put(buf, close, y, " ✕ ", if close_hover { base.fg(th.red).add_modifier(Modifier::BOLD) } else { base.fg(th.muted) }, end);
+        if each == 2 {
+            let (text, color) = tab_doing(s, th, i, tab, w.saturating_sub(4));
+            let quiet = if th.flat { base.remove_modifier(Modifier::BOLD) } else { base.fg(color).remove_modifier(Modifier::BOLD) };
+            put(buf, x0 + 3, y + 1, &text, quiet, end);
+        }
+        hits.push((Rect::new(x0, y, w as u16, each as u16), Hit::Tab(i)));
+        hits.push((Rect::new(close, y, 3, 1), Hit::CloseTab(i)));
+        y += each as u16;
+    }
+    // (Tabs there is no room for: how many, where the next would be.)
+    let hidden = n - shown;
+    let plus = hover_bg(th, bar.fg(th.accent2).add_modifier(Modifier::BOLD), s.ui.hover == Some(Hit::NewTab));
+    if y < area.y + area.height {
+        let label = match (folded, hidden) {
+            (true, _) => format!("{:^w$}", "+"),
+            (false, 0) => " + new tab".to_string(),
+            (false, more) => format!(" + new tab · {more} more"),
+        };
+        let stop = put(buf, x0, y, &label, plus, end);
+        hits.push((Rect::new(x0, y, (stop - x0).max(3), 1), Hit::NewTab));
     }
 }
 

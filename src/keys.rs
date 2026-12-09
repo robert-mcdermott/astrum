@@ -70,6 +70,8 @@ pub enum Action {
     UndoClose,
     /// The commands that were run, to choose one from (see `history`).
     History,
+    /// One list of what there is to do and to go to (see `server::anything`).
+    Anything,
 }
 
 /// The actions, by the name each has in the config file, with a line
@@ -126,6 +128,7 @@ pub const ACTIONS: &[(&str, Action, &str)] = &[
     ("git", Action::Git, "in a git repository: show the changes, have the agent review them, or draft a commit message"),
     ("layout", Action::Layout, "open a layout: tabs, splits and commands, as a file of yours says"),
     ("float", Action::Float, "the floating pane: open one over the tab, bring it back, or put it away (it goes on running)"),
+    ("find_anything", Action::Anything, "one list of what there is to do and to go to (actions, tabs, layouts, settings, themes, conversations), narrowed as you type"),
     ("history", Action::History, "the commands that were run, here and in other sessions: choose one to type it at the prompt"),
     ("undo_close", Action::UndoClose, "bring back the tab or pane that was closed last, while it is still kept"),
     ("move_pane", Action::MovePane, "move this pane: then click another pane's middle to change places with it, or near one of its edges to go there"),
@@ -369,6 +372,7 @@ impl Keymap {
             ("M", Action::MovePane),
             ("u", Action::UndoClose),
             ("H", Action::History),
+            ("P", Action::Anything),
             ("pageup", Action::PageUp),
             ("pagedown", Action::PageDown),
             ("space", Action::Menu),

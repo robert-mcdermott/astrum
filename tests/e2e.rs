@@ -674,6 +674,134 @@ fn a_command_and_what_it_printed_is_saved_to_a_file_or_put_to_the_agent() {
 }
 
 #[test]
+fn anything_is_found_in_one_list_and_done_from_it() {
+    let sb = Sandbox::new();
+    let c = sb.attach("main", 110, 34);
+    c.wait_for("ready$");
+    c.send(b"echo first-$((1+1))\r");
+    c.wait_for("first-2");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+
+    // From the menu, with the mouse: what the keys do is in it, with the keys.
+    c.send(CTRL_B);
+    c.send(b" ");
+    c.wait_for("Find anything");
+    let (col, row) = c.position_of("Find anything").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("Type what you are after");
+    assert!(c.text().contains("New tab") && c.text().contains("^B c"), "{}", c.text());
+    // Words in any order narrow it; a click on a row does it.
+    c.send(b"right split");
+    c.wait_until("the list narrowed", |c| c.text().contains("Split right") && !c.text().contains("New tab"));
+    let (col, row) = c.position_of("Split right").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("a divider down the middle", |c| !c.text().contains("Find anything") && c.lines()[10].contains('│'));
+
+    // A tab is gone to.
+    c.send(CTRL_B);
+    c.send(b"P");
+    c.wait_for("Type what you are after");
+    c.send(b"go to tab 1");
+    c.wait_until("the tab in the list", |c| c.text().contains("Go to tab 1:"));
+    c.send(b"\r");
+    c.wait_for("first-2");
+
+    // A setting opens the settings, at its row; a theme is put on.
+    c.send(CTRL_B);
+    c.send(b"P");
+    c.wait_for("Type what you are after");
+    c.send(b"history keep");
+    c.wait_until("the setting in the list", |c| c.text().contains("Setting: Keep a history of commands"));
+    c.send(b"\r");
+    c.wait_until("the settings", |c| c.text().contains("╭ Settings") && c.text().contains("A stopped session comes back with"));
+    c.send(b"\x1b");
+    c.wait_until("the settings closed", |c| !c.text().contains("╭ Settings"));
+    c.send(CTRL_B);
+    c.send(b"P");
+    c.wait_for("Type what you are after");
+    c.send(b"theme: dracula");
+    c.wait_until("the theme in the list", |c| c.text().contains("Theme: Dracula"));
+    c.send(b"\r");
+    c.wait_until("the list closed", |c| !c.text().contains("Type what you are after"));
+    assert!(std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("theme = \"dracula\""));
+}
+
+#[test]
+fn the_tabs_can_be_a_list_down_the_side_that_folds() {
+    let sb = Sandbox::new();
+    let mut c = sb.attach("main", 120, 36);
+    c.wait_for("ready$");
+    c.send(b"echo size-$(tput cols)x$(tput lines)\r");
+    c.wait_for("size-120x34");
+    assert!(c.lines()[0].starts_with(" ✦  1 "), "the tab bar, as it always was: {:?}", c.lines()[0]);
+
+    // Settings → Tabs are shown: in a list down the side.
+    c.send(CTRL_B);
+    c.send(b".");
+    c.wait_for("Tabs are shown");
+    assert!(c.text().contains("in a bar along the top"));
+    let (col, row) = c.position_of("Tabs are shown").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("in a list down the side");
+    c.send(b"\x1b");
+    c.wait_until("the list at the left", |c| c.lines()[0].starts_with(" ✦ main ▾") && c.lines()[1].starts_with(" 1 "));
+    assert!(std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("tabs = \"side\""));
+    // The shell has the row the bar had, and the columns the list leaves it.
+    c.send(b"clear; echo size-$(tput cols)x$(tput lines)\r");
+    c.wait_for("size-96x35");
+    // The mouse still lands in the cell it is over: what is dragged across is what is copied.
+    let (col, row) = c.lines().iter().enumerate().find_map(|(row, l)| l.find("│size-96x35").map(|byte| (l[..byte].chars().count() + 1, row))).unwrap();
+    c.drag((col, row), (col + 9, row));
+    c.wait_until("the text copied", |c| on_clipboard(c, "size-96x35"));
+
+    // Its "+" opens a tab; a click on a row goes to it; under each name, what the tab is doing.
+    let (col, row) = c.position_of("+ new tab").unwrap();
+    c.click(col + 1, row);
+    c.wait_until("a second tab in the list", |c| c.lines().iter().any(|l| l.starts_with(" 2 ")));
+    c.wait_for("ready$");
+    c.send(b"cd /tmp\r");
+    c.wait_until("the shell there", |c| c.lines()[35].contains("/tmp"));
+    c.send(b"echo there-$((1+1)); sleep 30\r");
+    c.wait_for("there-2");
+    c.click(4, 1);
+    c.wait_for("size-96x35");
+    // (The tab is named after what runs in it; under the name, where.)
+    c.wait_until("what the other tab is doing", |c| {
+        let rows = c.lines();
+        rows.iter().position(|l| l.starts_with(" 2 ") && l.contains("echo")).is_some_and(|at| rows[at + 1].trim_start().starts_with("/tmp"))
+    });
+
+    // « folds it to a few columns: numbers and marks. The shell is wider for it.
+    let fold = c.find_on_row(0, "«").expect("the fold button");
+    c.click(fold, 0);
+    c.wait_until("the list folded", |c| c.lines()[0].starts_with(" » ") && c.lines()[1].starts_with(" 1 ") && !c.lines()[1].contains("✕"));
+    c.send(b"clear; echo size-$(tput cols)x$(tput lines)\r");
+    c.wait_for("size-115x35");
+    assert!(std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("tabs_folded = true"));
+    // A click on a number goes to that tab; » opens the list out again.
+    c.click(1, 2);
+    c.wait_for("there-2");
+    c.click(2, 0);
+    c.wait_until("the list opened out", |c| c.lines()[0].starts_with(" ✦ main ▾"));
+
+    // Its ✕ closes a tab, which can be brought back as from the bar.
+    let row = c.lines().iter().position(|l| l.starts_with(" 2 ")).unwrap();
+    let close = c.find_on_row(row, "✕").unwrap();
+    c.click(close, row);
+    c.wait_until("one tab", |c| !c.lines().iter().any(|l| l.starts_with(" 2 ")));
+    c.wait_for("undo");
+
+    // A window too narrow for a list has the bar along the top again.
+    c.resize(64, 30);
+    c.wait_until("the tab bar", |c| c.lines()[0].starts_with(" ✦  1 "));
+    c.resize(120, 36);
+    c.wait_until("the list again", |c| c.lines()[0].starts_with(" ✦ main ▾"));
+}
+
+#[test]
 fn agent_key_toggles_and_layout_follows_resize() {
     let sb = Sandbox::new();
     let c = sb.attach("main", 80, 24);

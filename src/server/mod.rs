@@ -4,6 +4,7 @@
 //! makes sessions persistent.
 
 mod agent_ops;
+mod anything;
 mod closed;
 mod history_ops;
 mod save;
@@ -90,6 +91,7 @@ pub const OFFERED: &[(Action, &str, &str)] = &[
     (Action::Settings, "settings", "Settings"),
     // (With no short name: not on the hint line, which is as long as it
     // was. The menu has them, and their keys.)
+    (Action::Anything, "", "Find anything…"),
     (Action::History, "", "History of commands…"),
     (Action::UndoClose, "undo close", "Bring back what was closed"),
     (Action::Detach, "detach", "Detach (keep everything running)"),
@@ -204,6 +206,8 @@ pub enum Hit {
     Unattach,
     /// On through the settings, in a window too short to show them all.
     SettingsMore(bool),
+    /// Fold the list of tabs at the side, or open it out.
+    FoldTabs,
     /// The git branch and what has changed, on the status bar: its menu.
     Git,
     /// The floating pane's frame, its title (to move it by), its corner
@@ -259,6 +263,8 @@ pub enum PickerKind {
     Layout,
     /// The commands that were run: choosing one types it at the prompt.
     History,
+    /// What there is to do and to go to (see `anything`).
+    Anything,
 }
 
 const CONVERSATIONS_NOTE: &str = "Type to filter · Enter to open · Del to delete · Esc to cancel";
@@ -286,11 +292,17 @@ pub struct Picker {
 impl Picker {
     /// Indices of the items that match the filter.
     pub fn visible(&self) -> Vec<usize> {
+        // Every word typed has to be there, in the name or beside it, in
+        // any order.
         let needle = self.filter.to_lowercase();
+        let words: Vec<&str> = needle.split_whitespace().collect();
         self.items
             .iter()
             .enumerate()
-            .filter(|(_, it)| needle.is_empty() || it.label.to_lowercase().contains(&needle) || it.detail.to_lowercase().contains(&needle))
+            .filter(|(_, it)| {
+                let (label, detail) = (it.label.to_lowercase(), it.detail.to_lowercase());
+                words.iter().all(|w| label.contains(w) || detail.contains(w))
+            })
             .map(|(i, _)| i)
             .collect()
     }
@@ -1664,14 +1676,33 @@ impl Server {
         match self.cfg.agent_panel {
             crate::config::Dock::Side => true,
             crate::config::Dock::Bottom => false,
-            crate::config::Dock::Auto => self.cols >= crate::config::WIDE_TERMINAL,
+            // (What a list of tabs at the side takes is not room for it.)
+            crate::config::Dock::Auto => self.cols.saturating_sub(self.side_tabs()) >= crate::config::WIDE_TERMINAL,
         }
+    }
+
+    /// How many columns the list of tabs takes at the left of the window:
+    /// none where the tabs are in the bar along the top, which is also
+    /// where they are in a window too small for a list.
+    pub fn side_tabs(&self) -> u16 {
+        if self.cfg.tabs != crate::config::TabsAt::Side || self.cols < ui::SIDE_TABS_FROM || self.rows < 8 {
+            return 0;
+        }
+        if self.cfg.tabs_folded { ui::SIDE_TABS_FOLDED } else { self.cfg.tabs_width.clamp(16, 40) }
+    }
+
+    /// Fold the list of tabs at the side to a few columns, or open it out.
+    fn fold_tabs(&mut self) {
+        self.cfg.tabs_folded = !self.cfg.tabs_folded;
+        self.cfg.state.tabs_folded = Some(self.cfg.tabs_folded);
+        self.cfg.save_state();
+        self.force_redraw();
     }
 
     /// Where everything goes in the window, with the agent panel open or not.
     pub fn layout(&self, panel_visible: bool) -> ui::Layout {
         let side = self.panel_beside().then_some(self.ui.side_share);
-        ui::layout(self.cols, self.rows, panel_visible, self.ui.panel_pct, side, self.cfg.status_bar)
+        ui::layout(self.cols, self.rows, panel_visible, self.ui.panel_pct, side, self.cfg.status_bar, self.side_tabs())
     }
 
     fn pane_size(&self, panel_visible: bool) -> (u16, u16) {
@@ -2965,6 +2996,7 @@ impl Server {
             Action::Close => self.close_pane(),
             Action::UndoClose => self.undo_close(),
             Action::History => self.open_history(""),
+            Action::Anything => self.open_anything(),
             Action::MoveTabLeft => self.move_tab(self.active, self.active.saturating_sub(1)),
             Action::MoveTabRight => self.move_tab(self.active, (self.active + 1).min(n - 1)),
             Action::Detach => self.detach_client(client, "detached"),
@@ -3329,6 +3361,11 @@ impl Server {
             PickerKind::History => {
                 if let Some(cmd) = chosen {
                     self.type_at_prompt(&cmd);
+                }
+            }
+            PickerKind::Anything => {
+                if let Some(value) = chosen {
+                    self.anything_picked(&value);
                 }
             }
         }
@@ -3831,6 +3868,7 @@ impl Server {
             Hit::RunAgain => self.run_again(),
             Hit::Undo => self.undo_close(),
             Hit::Unattach => self.unattach(),
+            Hit::FoldTabs => self.fold_tabs(),
             Hit::Git => self.open_git_menu(ev.column),
             Hit::Upgrade => {
                 if let Some((version, _)) = self.newer_installed() {

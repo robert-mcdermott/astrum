@@ -4,7 +4,7 @@
 //! Everything else is in the config file, which the screen points to.
 
 use super::{Overlay, Server};
-use crate::config::{Autonomy, Dock, Restore, TabTitle};
+use crate::config::{Autonomy, Dock, Restore, TabTitle, TabsAt};
 use crate::paths;
 
 /// One row of the settings screen.
@@ -16,6 +16,7 @@ pub enum Setting {
     CopyOnSelect,
     GitStatus,
     TabTitle,
+    Tabs,
     Model,
     Autonomy,
     AskFromShell,
@@ -33,7 +34,7 @@ pub enum Setting {
 
 /// The rows, in order, under their headings.
 pub const SECTIONS: &[(&str, &[Setting])] = &[
-    ("Looks", &[Setting::Theme, Setting::Recolor, Setting::Panel, Setting::CopyOnSelect, Setting::GitStatus, Setting::TabTitle]),
+    ("Looks", &[Setting::Theme, Setting::Recolor, Setting::Panel, Setting::CopyOnSelect, Setting::GitStatus, Setting::TabTitle, Setting::Tabs]),
     (
         "Agent",
         &[Setting::Model, Setting::Autonomy, Setting::AskFromShell, Setting::PlainLanguage, Setting::Redact, Setting::AutoCompact, Setting::SaveConversations, Setting::Skills, Setting::Mcp],
@@ -66,6 +67,7 @@ impl Setting {
             Setting::CopyOnSelect => "Copy text as soon as it is selected",
             Setting::GitStatus => "Show the git branch beside the folder",
             Setting::TabTitle => "Tabs are named after",
+            Setting::Tabs => "Tabs are shown",
             Setting::Model => "Model",
             Setting::Autonomy => "The agent may",
             Setting::AskFromShell => "Ask from the shell prompt with \"# question\"",
@@ -110,6 +112,10 @@ impl Server {
             Setting::TabTitle => match cfg.tab_title {
                 TabTitle::Program => "the program running in them".into(),
                 TabTitle::Folder => "their folder".into(),
+            },
+            Setting::Tabs => match cfg.tabs {
+                TabsAt::Top => "in a bar along the top".into(),
+                TabsAt::Side => "in a list down the side".into(),
             },
             Setting::Model if cfg.agent.model.is_empty() => "choose one".into(),
             Setting::Model => cfg.agent.model.clone(),
@@ -193,6 +199,13 @@ impl Server {
                     TabTitle::Folder => TabTitle::Program,
                 };
                 cfg.state.tab_title = Some(cfg.tab_title);
+            }
+            Setting::Tabs => {
+                cfg.tabs = match cfg.tabs {
+                    TabsAt::Top => TabsAt::Side,
+                    TabsAt::Side => TabsAt::Top,
+                };
+                cfg.state.tabs = Some(cfg.tabs);
             }
             Setting::AskFromShell => {
                 // Off is no prefix. On is the prefix the config file
