@@ -333,6 +333,9 @@ pub struct Config {
     /// A command that runs at least this many seconds in a pane nobody can
     /// see is marked at work, and says so when it ends. 0: never.
     pub done_after_secs: u64,
+    /// A tab or pane closed by hand is kept this many seconds before its
+    /// shell is ended, so that it can be brought back. 0: closed at once.
+    pub undo_close_secs: u64,
     /// Show the pictures programs print, on terminals that can.
     pub images: bool,
     /// Where the release files are, in place of GitHub, when Astrum is to
@@ -376,6 +379,7 @@ impl Default for Config {
             copy_on_select: true,
             git_status: true,
             done_after_secs: 10,
+            undo_close_secs: 60,
             images: true,
             download_base: None,
             truecolor: None,
@@ -769,6 +773,7 @@ tab_title = "program"     # what a tab is named after: program: what runs in it,
 copy_on_select = true     # text selected with the mouse is copied when the button is let go
 git_status = true         # in a git repository, the status bar shows the branch beside the folder, and what has changed
 done_after_secs = 10      # a command running this long in a pane you can't see is marked at work, and says when it ends; 0: never
+undo_close_secs = 60      # a tab or pane closed by hand is kept this long, to be brought back with "undo"; 0: closed at once
 images = true            # show pictures that programs print, where the terminal can; false: a note in their place
 # download_base = "file:///path/to/release"   # where Astrum's release files are, when it is copied to another machine (default: GitHub)
 # truecolor = true        # default: detected per terminal; set it if colors look reduced over SSH

@@ -3097,22 +3097,30 @@ window." Until now `/copy` gave the last reply whole, and that was all.
       a click still brings the keyboard to the panel; the wheel still
       scrolls it; a question's choices can still be clicked
 
-### Slice 2: a closed tab or pane, brought back
+### Slice 2: a closed tab or pane, brought back — done
 
-- [ ] **A tab or pane closed by hand is kept for a minute** before its
+- [x] **A tab or pane closed by hand is kept for a minute** before its
       shell is ended: closed with its `✕`, a middle-click, the menu or
       the key. The status bar says `closed "npm" · undo`; a click there,
       or `≡ menu` → Bring back what was closed, puts it back where it
       was, with everything in it still running
-- [ ] **What is not kept:** a shell that ended by itself (`exit`), the
-      last tab of a session (closing it ends the session, as before),
-      and anything at all once the session is stopped, moved onto a new
-      Astrum or detached from for good
-- [ ] `undo_close_secs` in the config file: 60 unless set, and `0` closes
+- [x] **What is not kept:** a shell that ended by itself (`exit`), the
+      last tab of a session (closing it ends the session, as before), a
+      tab or pane on another machine (closed at once, as before: the
+      machines a session reaches are worked out from its tabs, and one
+      put aside would be lost sight of when a connection is made again),
+      and anything at all once the session is stopped or moved onto a new
+      Astrum
+- [x] `undo_close_secs` in the config file: 60 unless set, and `0` closes
       at once, as before 0.15
-- [ ] Tests: a closed tab comes back with its shell and what it showed; a
+- [x] Tests: a closed tab comes back with its shell and what it showed; a
       closed pane goes back into its tab; after the time is up the shell
       has ended; with `0` it ends at once
+- What is kept goes on running for that minute: a tab closed to stop
+  what runs in it stops when the time is up, not at once. `astrum run
+  --wait` hears of the close at once, as before. The key is the prefix,
+  then `u`; the hint line after the prefix names it only while there is
+  something to bring back, so that line is otherwise as it was
 
 ### Slice 3: what was run, and what it printed
 

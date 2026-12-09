@@ -398,6 +398,114 @@ fn shell_tabs_mouse_and_detach() {
     assert!(sb.run(&["ls"]).contains("No sessions"));
 }
 
+/// Is a process with this number still there?
+fn alive(pid: &str) -> bool {
+    std::process::Command::new("ps").args(["-p", pid.trim()]).output().map(|o| o.status.success()).unwrap_or(false)
+}
+
+/// Where the `✕` of the tab at a place in the bar (counting from one) is.
+fn close_button(c: &Client, tab: usize) -> usize {
+    let row = &c.lines()[0];
+    row.char_indices().filter(|(_, ch)| *ch == '✕').nth(tab - 1).map(|(byte, _)| row[..byte].chars().count()).expect("a close button")
+}
+
+#[test]
+fn a_tab_or_pane_closed_by_hand_is_kept_a_while_and_brought_back() {
+    let sb = Sandbox::new();
+    let c = sb.attach("main", 110, 24);
+    c.wait_for("ready$");
+    c.send(b"echo first-$((1+1))\r");
+    c.wait_for("first-2");
+
+    // A second tab, with a program in it that is waiting for a line.
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"echo second-$((1+1)); cat\r");
+    c.wait_for("second-2");
+
+    // Its ✕: the tab is gone, and the status bar offers it back.
+    c.click(close_button(&c, 2), 0);
+    c.wait_until("one tab", |c| !c.lines()[0].contains(" 2 "));
+    c.wait_for("first-2");
+    c.wait_for("undo");
+    assert!(c.lines()[23].contains("closed tab"), "{:?}", c.lines()[23]);
+    assert!(sb.run(&["ls"]).contains("1 tab"), "it is not a tab of the session meanwhile");
+
+    // A click on "undo": it is back in its place, in front, and what ran
+    // in it is still running.
+    c.click(c.find_on_row(23, "undo").unwrap() + 1, 23);
+    c.wait_until("the tab again", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("second-2");
+    c.send(b"still-here\r");
+    c.wait_until("the program it ran answering", |c| c.text().matches("still-here").count() >= 2);
+    assert!(!c.lines()[23].contains("undo"), "nothing more to bring back: {:?}", c.lines()[23]);
+    c.send(b"\x04");
+    c.wait_for("ready$");
+
+    // A pane, closed with the key and brought back with the key: it goes
+    // back into its tab.
+    c.send(CTRL_B);
+    c.send(b"|");
+    c.wait_until("two panes", |c| c.text().contains("│"));
+    c.wait_until("a prompt in the new pane", |c| c.text().matches("ready$").count() >= 2);
+    c.send(b"echo pane-$((2+2)); cat\r");
+    c.wait_for("pane-4");
+    c.send(CTRL_B);
+    c.send(b"x");
+    c.wait_until("one pane", |c| !c.text().contains("pane-4"));
+    assert!(c.lines()[23].contains("closed pane"), "{:?}", c.lines()[23]);
+    c.send(CTRL_B);
+    c.send(b"u");
+    c.wait_for("pane-4");
+    c.send(b"pane-alive\r");
+    c.wait_until("the pane's program answering", |c| c.text().matches("pane-alive").count() >= 2);
+
+    // The menu says so only while there is something to bring back.
+    c.send(CTRL_B);
+    c.send(b" ");
+    c.wait_for("New tab on another machine");
+    assert!(!c.text().contains("Bring back what was closed"), "{}", c.text());
+    c.send(b"\x1b");
+}
+
+#[test]
+fn what_was_closed_is_ended_when_its_time_is_up_or_at_once_if_so_set() {
+    let sb = Sandbox::new();
+    sb.write_config("undo_close_secs = 1\n");
+    let c = sb.attach("main", 110, 24);
+    c.wait_for("ready$");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"echo $$ > ~/shell.pid; echo wrote-$((3+3))\r");
+    c.wait_for("wrote-6");
+    let pid = std::fs::read_to_string(sb.root.join("home").join("shell.pid")).unwrap();
+    c.click(close_button(&c, 2), 0);
+    c.wait_for("undo");
+    assert!(alive(&pid), "kept: its shell is still running");
+    // A second later it is let go of: nothing to bring back, and the shell has ended.
+    c.wait_until("the offer gone", |c| !c.lines()[23].contains("undo"));
+    c.wait_until("its shell ended", |_| !alive(&pid));
+
+    // With 0, a tab closed is closed, as it always was.
+    sb.write_config("undo_close_secs = 0\n");
+    c.wait_for("Settings reloaded");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"echo $$ > ~/shell.pid; echo wrote-$((4+4))\r");
+    c.wait_for("wrote-8");
+    let pid = std::fs::read_to_string(sb.root.join("home").join("shell.pid")).unwrap();
+    c.click(close_button(&c, 2), 0);
+    c.wait_until("one tab", |c| !c.lines()[0].contains(" 2 "));
+    c.wait_until("its shell ended", |_| !alive(&pid));
+    assert!(!c.lines()[23].contains("undo"), "{:?}", c.lines()[23]);
+}
+
 #[test]
 fn agent_key_toggles_and_layout_follows_resize() {
     let sb = Sandbox::new();

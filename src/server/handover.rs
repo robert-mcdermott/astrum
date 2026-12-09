@@ -256,6 +256,9 @@ impl Server {
             };
             let _ = c.tx.send(ServerFrame::Msg(msg));
         }
+        // (What was closed and is still kept is not taken along: its
+        // shells are ended now.)
+        self.closed.clear();
         self.handover.exe = Some(exe);
         self.handover.due = Some(Instant::now() + SETTLE);
         Ok(version.to_string())

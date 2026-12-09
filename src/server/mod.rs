@@ -4,6 +4,7 @@
 //! makes sessions persistent.
 
 mod agent_ops;
+mod closed;
 pub mod far;
 pub mod handover;
 mod control;
@@ -85,6 +86,7 @@ pub const OFFERED: &[(Action, &str, &str)] = &[
     (Action::Effort, "effort", "How hard the model thinks"),
     (Action::Theme, "theme", "Choose a theme"),
     (Action::Settings, "settings", "Settings"),
+    (Action::UndoClose, "undo close", "Bring back what was closed"),
     (Action::Detach, "detach", "Detach (keep everything running)"),
     (Action::Help, "help", "Help"),
 ];
@@ -191,6 +193,8 @@ pub enum Hit {
     Fix,
     /// Run again what was running before a restore.
     RunAgain,
+    /// Bring back the tab or pane that was closed last.
+    Undo,
     /// The git branch and what has changed, on the status bar: its menu.
     Git,
     /// The floating pane's frame, its title (to move it by), its corner
@@ -703,6 +707,9 @@ pub struct Server {
     /// Commands started with `astrum run --wait`: the pane, and the
     /// client waiting to hear how it ended.
     waiting: Vec<(u64, u64)>,
+    /// Tabs and panes closed by hand, kept a while before their shells
+    /// are ended (see `closed`).
+    closed: Vec<closed::Closed>,
 }
 
 /// Write the embedded shell-integration scripts where shells can source them.
@@ -965,6 +972,7 @@ pub async fn serve(session: String, service: bool, take: Option<String>) -> Resu
         mcp: mcp_ops::McpState::new(&cfg_mcp),
         git: Default::default(),
         waiting: Vec::new(),
+        closed: Vec::new(),
         handover: handover::Handing { listener: Some(listener), accepting: Some(accepting), in_tx: Some(in_tx), service, ..Default::default() },
     };
     if let Some(state) = taken {
@@ -1140,6 +1148,8 @@ impl Server {
         self.uis().any(|ui| ui.prefix.is_some() || ui.toast.is_some() || matches!(&ui.overlay, Some(Overlay::Picker(p)) if p.loading) || matches!(&ui.overlay, Some(Overlay::Agents { .. })))
             || self.tabs.iter().any(|t| t.agent.busy || t.agent.wait.is_some() || t.panes.iter().any(|p| p.sync_pending() || p.carrying() || p.flashing() || p.to_type.is_some()))
             || (!self.service && self.tabs.is_empty() && self.clients.iter().all(|c| !c.attached))
+            // (What was closed and is still kept has its time to run out.)
+            || !self.closed.is_empty()
     }
 
     fn tick(&mut self) {
@@ -1189,6 +1199,7 @@ impl Server {
             }
         }
         self.type_commands_due();
+        self.closed_tick(now);
         self.agent_tick(now);
         self.far_tick(now);
         self.git_tick();
@@ -1230,6 +1241,7 @@ impl Server {
             Ev::Pty { pane, data } => self.on_pty(pane, &data),
             Ev::PtyExit { pane, killed, code } => {
                 self.pane_ended(pane, code);
+                self.closed_pane_ended(pane);
                 if let Some(idx) = self.find_pane(pane) {
                     // A shell killed from outside may be the first of all
                     // of them, with the machine going down: keep what is saved.
@@ -1986,17 +1998,25 @@ impl Server {
             self.remove_tab(idx);
             return;
         }
+        self.take_pane(idx, pane);
+    }
+
+    /// Take a pane out of a tab that has others, and hand it over still
+    /// running: dropping it is what ends its shell.
+    fn take_pane(&mut self, idx: usize, pane: u64) -> Option<Pane> {
+        let tab = self.tabs.get(idx).filter(|t| t.panes.len() > 1)?;
         if tab.panes.agent == pane && (tab.agent.busy || tab.agent.detached) {
             self.cancel_turn(idx, "The pane the agent was working in has closed.");
             self.tabs[idx].agent.detached = false;
         }
         let tab = &mut self.tabs[idx];
-        tab.panes.remove(pane);
+        let taken = tab.panes.take(pane);
         // (An agent still following a command of its own stays with that pane.)
         if !tab.agent.busy && !tab.agent.detached {
             tab.panes.agent = tab.panes.focus;
         }
         self.dirty = true;
+        taken
     }
 
     /// The machine the pane with the keyboard is waiting for, if its
@@ -2012,10 +2032,11 @@ impl Server {
         self.dirty = true;
     }
 
-    /// Close the pane the keyboard is in.
+    /// Close the pane the keyboard is in, by hand: it is kept a while,
+    /// to be brought back (see `closed`).
     pub fn close_pane(&mut self) {
         if let Some(pane) = self.tab().map(|t| t.panes.focus) {
-            self.remove_pane(self.active, pane);
+            self.close_pane_by_hand(self.active, pane);
         }
     }
 
@@ -2184,6 +2205,7 @@ impl Server {
                 // (Nor what there is nothing to do it to.)
                 Action::NextTab | Action::PrevTab if self.tabs.len() < 2 => continue,
                 Action::Layout if layouts::names().is_empty() => continue,
+                Action::UndoClose if self.closed.is_empty() => continue,
                 Action::Watch if !running => continue,
                 Action::AgentHere if !reached => continue,
                 Action::Zoom if zoomed => "Unzoom pane",
@@ -2231,7 +2253,7 @@ impl Server {
             }
             MenuAction::CloseTab(id) => {
                 let idx = self.tab_index(id).unwrap_or(0);
-                self.remove_tab(idx);
+                self.close_tab_by_hand(idx);
             }
             MenuAction::NewTab => self.new_tab(None),
             MenuAction::SplitRight => self.split_pane(true),
@@ -2354,14 +2376,20 @@ impl Server {
     }
 
     fn remove_tab(&mut self, idx: usize) {
+        self.take_tab(idx);
+    }
+
+    /// Take a tab out of the session and hand it over with its shells
+    /// still running: dropping it is what ends them.
+    fn take_tab(&mut self, idx: usize) -> Option<Tab> {
         if idx >= self.tabs.len() {
-            return;
+            return None;
         }
         if let Some(task) = self.tabs[idx].agent.task.take() {
             task.abort();
         }
         let others = self.views_tabs();
-        self.tabs.remove(idx);
+        let taken = self.tabs.remove(idx);
         self.repoint_views(others, Some(idx));
         if self.tabs.is_empty() {
             // The last shell was closed: the session is over, and there is
@@ -2372,16 +2400,22 @@ impl Server {
                 self.saving.finished = !self.saving.killed_now;
                 self.quit = Some("exited".into());
             }
-            return;
+            return Some(taken);
         }
         if self.active > idx || self.active >= self.tabs.len() {
             self.active = self.active.saturating_sub(1).min(self.tabs.len() - 1);
         }
         self.dirty = true;
+        Some(taken)
     }
 
     fn on_pty(&mut self, pane_id: u64, data: &[u8]) {
-        let Some(idx) = self.find_pane(pane_id) else { return };
+        let Some(idx) = self.find_pane(pane_id) else {
+            // (A pane that was closed and is still kept goes on being
+            // written to, for what it shows if it is brought back.)
+            self.closed_pty(pane_id, data);
+            return;
+        };
         let mut events = Vec::new();
         let began = Instant::now();
         let mut carried = None;
@@ -2882,6 +2916,7 @@ impl Server {
             Action::ResizeDown => self.nudge_divider(panes::Dir::Down),
             Action::Zoom => self.toggle_zoom(),
             Action::Close => self.close_pane(),
+            Action::UndoClose => self.undo_close(),
             Action::MoveTabLeft => self.move_tab(self.active, self.active.saturating_sub(1)),
             Action::MoveTabRight => self.move_tab(self.active, (self.active + 1).min(n - 1)),
             Action::Detach => self.detach_client(client, "detached"),
@@ -3584,7 +3619,7 @@ impl Server {
             }
             MouseEventKind::Down(MouseButton::Middle) => {
                 if let Hit::Tab(i) | Hit::CloseTab(i) = hit {
-                    self.remove_tab(i);
+                    self.close_tab_by_hand(i);
                 } else if hit == Hit::Pane {
                     self.forward_or_ignore(&ev, &rect);
                 }
@@ -3691,7 +3726,7 @@ impl Server {
                     }
                 }
             }
-            Hit::CloseTab(i) => self.remove_tab(i),
+            Hit::CloseTab(i) => self.close_tab_by_hand(i),
             Hit::NewTab => self.new_tab(None),
             Hit::Mode => self.toggle_focus(),
             Hit::Autonomy => self.cycle_autonomy(),
@@ -3733,6 +3768,7 @@ impl Server {
                 }
             }
             Hit::RunAgain => self.run_again(),
+            Hit::Undo => self.undo_close(),
             Hit::Git => self.open_git_menu(ev.column),
             Hit::Upgrade => {
                 if let Some((version, _)) = self.newer_installed() {

@@ -972,6 +972,8 @@ fn draw_status(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
         // What has a key to press after the prefix, with that key.
         let entries: Vec<(Action, String, &str)> = OFFERED
             .iter()
+            // (Bringing back what was closed: only while something is kept.)
+            .filter(|&&(action, _, _)| action != Action::UndoClose || s.closed_last().is_some())
             .filter_map(|&(action, name, _)| s.keymap.prefix_key(action).map(|key| (action, key.label(), name)))
             .collect();
         let entry_w = |key: &str, name: &str| (width(name) + width(key)) as u16 + 3;
@@ -1091,7 +1093,11 @@ fn draw_status(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
     if tab.panes.zoomed {
         offers.push((format!("  ⤢ zoomed · 1 of {} panes", tab.panes.len()), bar.fg(th.yellow), None));
     }
-    if let Some((version, _)) = s.newer_installed() {
+    if let Some(name) = s.closed_last() {
+        // A tab or pane was closed, and is kept for a while yet.
+        offers.push((format!("  closed {} · ", truncate(&name, 18)), bar.fg(th.yellow), None));
+        offers.push(offer("undo", Hit::Undo));
+    } else if let Some((version, _)) = s.newer_installed() {
         // A newer Astrum is installed than this session runs.
         offers.push((format!("  ⬆ {version} installed · "), bar.fg(th.green), None));
         offers.push(offer("upgrade", Hit::Upgrade));
