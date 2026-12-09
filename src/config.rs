@@ -356,6 +356,9 @@ pub struct Config {
     pub tabs_folded: bool,
     /// Draw the panes the keyboard is not in fainter.
     pub dim_panes: bool,
+    /// Machines to be careful on, by name (`*` stands for anything): the
+    /// agent asks before every command and change there.
+    pub careful: Vec<String>,
     pub history: bool,
     pub history_days: u64,
     /// Where "Save this command and its output" writes. Empty: the
@@ -409,6 +412,7 @@ impl Default for Config {
             tabs_width: 24,
             tabs_folded: false,
             dim_panes: false,
+            careful: Vec::new(),
             history: true,
             history_days: 90,
             save_dir: String::new(),
@@ -445,6 +449,9 @@ pub struct State {
     pub tabs_folded: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dim_panes: Option<bool>,
+    /// Machines marked from a tab's menu as ones to be careful on.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub careful: Vec<String>,
     pub restore: Option<Restore>,
     pub ask_prefix: Option<String>,
     pub natural_language: Option<bool>,
@@ -828,6 +835,7 @@ done_after_secs = 10      # a command running this long in a pane you can't see 
 tabs = "top"              # where the tabs are: "top" (a bar), or "side" (a list down the left side, with what each tab is doing; a click on its « folds it to a few columns)
 tabs_width = 24           # ...and how many columns that list takes when it is not folded
 tabs_folded = false       # ...and whether it starts folded
+# careful = ["prod-*", "db.example.com"]  # machines to be careful on: their tabs are marked in red, and the agent asks before every command and change there, autopilot or not (or right-click a tab on one → Be careful on this machine)
 dim_panes = false         # draw the panes the keyboard is not in fainter, so the one it is in stands out
 history = true            # keep the commands that are run (not their output), to find again: ≡ menu → History of commands…
 history_days = 90         # ...for this many days; 0: for good

@@ -33,7 +33,7 @@ _astrum() {
 
     case "$cmd" in
         "")
-            COMPREPLY=( $(compgen -W "attach ls kill config themes history keys reload upgrade layouts run send capture list status service completions man help -s --session --watch --layout -h --help -V --version" -- "$cur") )
+            COMPREPLY=( $(compgen -W "attach ls kill config themes history skill keys reload upgrade layouts run send capture list status service completions man help -s --session --watch --layout -h --help -V --version" -- "$cur") )
             ;;
         kill)
             COMPREPLY=( $(compgen -W "--all --forget -s --session" -- "$cur") )
@@ -46,6 +46,9 @@ _astrum() {
             ;;
         history)
             COMPREPLY=( $(compgen -W "--forget -n --number" -- "$cur") )
+            ;;
+        skill)
+            COMPREPLY=( $(compgen -W "--install" -- "$cur") )
             ;;
         service)
             if [ -z "$sub" ]; then

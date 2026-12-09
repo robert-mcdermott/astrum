@@ -3211,19 +3211,33 @@ window." Until now `/copy` gave the last reply whole, and that was all.
   history): 21 rows of them now, which a window of fewer than 31 rows
   goes through with `▼ more`, the wheel or the arrow keys
 
-### Slice 6: careful machines, and a skill for other agents
+### Slice 6: careful machines, and a skill for other agents — done
 
-- [ ] **A machine to be careful on.** Right-click a tab on another
-      machine → Be careful on this machine, or `careful = ["prod-*"]` in
-      the config file. Its tabs are marked in red and the status bar
-      says so; and the agent there asks before every command and every
-      change to a file, whatever it may do elsewhere, autopilot included
-- [ ] **A skill for agents run as programs.** `astrum skill` prints a
-      skill (a `SKILL.md`, the layout such agents share) that tells an
-      agent running in a pane how to use the session it is in: `astrum
-      run`, `send`, `capture`, `list` and `status`, which pane it is in,
-      and to close only what it opened. `astrum skill --install DIR`
-      writes it into a folder of skills
+- [x] **A machine to be careful on.** Right-click a tab on another
+      machine (or whose shell has reached one) → Be careful on this
+      machine, or `careful = ["prod-*"]` in the config file (`*` stands
+      for anything; a machine is known by the name it was given to `ssh`,
+      with or without the user, and by the name it gives itself). Its
+      tabs have their numbers in red and the status bar says CAREFUL
+      while the keyboard is there (a click on it says what that means);
+      and the agent there asks before every command and every change to
+      a file, whatever it may do elsewhere: autopilot does not apply, nor
+      the list of commands that need no asking, and "don't ask again this
+      session" is not among the answers. The agent is told so too.
+      Looking is still not asked about
+- [x] The mark comes off where it went on: Stop being careful on…; one
+      made in the config file is the file's to take off, and the menu
+      says so
+- [x] **A skill for other agents.** `astrum skill` prints a SKILL.md that
+      teaches an agent run in a pane to use the panes around it: `astrum
+      list`, `run` (beside it, floating, waited for), `capture`, `send`
+      and `status`, which pane it is in (`ASTRUM_PANE`), and manners
+      (type into and stop only what it opened; never the session's own
+      commands). `astrum skill --install DIR` writes it as
+      `DIR/astrum/SKILL.md`
+- [x] Tests: on a machine marked careful a command and a file change are
+      asked about on autopilot while a tab on this machine runs unasked;
+      and what the skill teaches is done from inside a pane
 
 ### Slice 7: release prep, then the PR
 

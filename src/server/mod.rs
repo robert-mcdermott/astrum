@@ -5,6 +5,7 @@
 
 mod agent_ops;
 mod anything;
+mod careful;
 mod closed;
 mod history_ops;
 mod save;
@@ -248,6 +249,8 @@ pub enum Hit {
     SettingsMore(bool),
     /// Fold the list of tabs at the side, or open it out.
     FoldTabs,
+    /// CAREFUL in the status bar: says what it means.
+    Careful,
     /// The git branch and what has changed, on the status bar: its menu.
     Git,
     /// The floating pane's frame, its title (to move it by), its corner
@@ -462,6 +465,8 @@ pub enum MenuAction {
     Quiet,
     /// Save a tab as a layout: asks for the layout's name.
     SaveLayout(u64),
+    /// Mark the machine a tab is on as one to be careful on, or unmark it.
+    Careful(u64),
     /// Give a tab a color: asked which, then given (or taken away).
     TabColorMenu(u64),
     TabColor(u64, Option<TabColor>),
@@ -2169,6 +2174,8 @@ impl Server {
             items.push((if f.shown { "Hide the floating pane" } else { "Show the floating pane" }.into(), MenuAction::FloatToggle));
         }
         items.push(("Color…".into(), MenuAction::TabColorMenu(id)));
+        // (For a tab on another machine.)
+        items.extend(self.tabs.get(idx).filter(|_| idx == self.active).and_then(|tab| self.careful_menu_item(tab)));
         items.push(("Save this tab as a layout…".into(), MenuAction::SaveLayout(id)));
         items.push(("New tab".into(), MenuAction::NewTab));
         items.push(("Close tab".into(), MenuAction::CloseTab(id)));
@@ -2350,6 +2357,11 @@ impl Server {
         match action {
             // (A tab that has gone in the meantime: nothing to do.)
             MenuAction::RenameTab(id) | MenuAction::MoveTab(id, _) | MenuAction::CloseTab(id) | MenuAction::TabColorMenu(id) | MenuAction::TabColor(id, _) if self.tab_index(id).is_none() => {}
+            MenuAction::Careful(id) => {
+                if let Some(idx) = self.tab_index(id) {
+                    self.toggle_careful(idx);
+                }
+            }
             // Which color: asked where the tab's menu was.
             MenuAction::TabColorMenu(id) => {
                 let now = self.tab_index(id).and_then(|idx| self.tabs[idx].color);
@@ -3930,6 +3942,7 @@ impl Server {
             Hit::Undo => self.undo_close(),
             Hit::Unattach => self.unattach(),
             Hit::FoldTabs => self.fold_tabs(),
+            Hit::Careful => self.explain_careful(),
             Hit::Git => self.open_git_menu(ev.column),
             Hit::Upgrade => {
                 if let Some((version, _)) = self.newer_installed() {

@@ -1227,6 +1227,9 @@ impl Server {
             let state = if t.up { "your commands and file tools act there" } else { "the connection to it is down right now and is being tried again; its shells are still running" };
             s.push_str(&format!("machine: {who}, another machine this tab is on over ssh; {state}\n"));
         }
+        if let Some(name) = self.careful_on(pane) {
+            s.push_str(&format!("careful: the user has marked {name} as a machine to be careful on. Every command and every change to a file there is shown to them first, whatever you may do unasked elsewhere. Prefer looking to changing, and say what a command will do before you ask to run it\n"));
+        }
         s.push_str(&format!("cwd: {}\n", pane.cwd_shown().unwrap_or("unknown")));
         s.push_str(&format!("time: {}\n", local_time()));
         let state = match &pane.state {
@@ -1735,7 +1738,10 @@ impl Server {
     // ---- tools --------------------------------------------------------------
 
     fn on_tool_request(&mut self, idx: usize, call: ToolCall, reply: oneshot::Sender<ToolReply>) {
-        let autonomy = self.autonomy_for(idx);
+        // On a machine to be careful on, everything is asked about first,
+        // whatever the agent may do elsewhere (see `careful`).
+        let careful = self.agent_careful(idx).is_some();
+        let autonomy = if careful { Autonomy::Ask } else { self.autonomy_for(idx) };
         let unreachable = self.work_place(idx).err();
         let tab = &mut self.tabs[idx];
         match call.name.as_str() {
@@ -1773,7 +1779,9 @@ impl Server {
             "run_command" => {
                 let cmd = call.str_arg("command").unwrap_or_default().to_string();
                 let rules = &self.cfg.agent;
-                let decision = match policy::decide(&cmd, autonomy, &rules.allow, &rules.deny) {
+                // (Nor does the list of what needs no asking apply there.)
+                let allow: &[String] = if careful { &[] } else { &rules.allow };
+                let decision = match policy::decide(&cmd, autonomy, allow, &rules.deny) {
                     // (The user's own allow list does not let a commit by, in that turn.)
                     policy::Decision::Run if self.tabs[idx].agent.commit_asked && !policy::decide(&cmd, Autonomy::Safe, &[], &rules.deny).eq(&policy::Decision::Run) => policy::Decision::Ask(None),
                     decision => decision,
@@ -1877,6 +1885,13 @@ impl Server {
     }
 
     pub(super) fn ask(&mut self, idx: usize, mut approval: Approval) {
+        // On a machine to be careful on, the question says so, and "don't
+        // ask again" is not among the answers.
+        if let Some(name) = self.agent_careful(idx) {
+            approval.choices.retain(|(choice, _)| *choice != Choice::Always);
+            approval.selected = approval.selected.min(approval.choices.len().saturating_sub(1));
+            approval.warning.get_or_insert_with(|| format!("You asked to be careful on {name}."));
+        }
         let tab = &mut self.tabs[idx];
         // Someone in the middle of typing would answer with whatever key
         // came next. Give them a moment to see the question first.

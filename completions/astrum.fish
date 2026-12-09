@@ -19,6 +19,8 @@ complete -c astrum -n __fish_use_subcommand -a kill -d 'Stop a session and close
 complete -c astrum -n __fish_use_subcommand -a config -d 'Show where the config file is'
 complete -c astrum -n __fish_use_subcommand -a themes -d 'List the color themes'
 complete -c astrum -n __fish_use_subcommand -a history -d 'The commands that were run'
+complete -c astrum -n __fish_use_subcommand -a skill -d 'Print a skill for another agent run in a pane'
+complete -c astrum -n '__fish_seen_subcommand_from skill' -l install -r -d 'Write it as DIR/astrum/SKILL.md'
 complete -c astrum -n '__fish_seen_subcommand_from history' -l forget -d 'Delete the history'
 complete -c astrum -n '__fish_seen_subcommand_from history' -s n -l number -d 'How many to print'
 complete -c astrum -n __fish_use_subcommand -a keys -d 'List what the keys do'

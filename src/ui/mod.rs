@@ -308,7 +308,14 @@ fn draw_tabbar(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
             hover_bg(th, bar, hovered)
         };
         let start = x;
-        let num_style = if is_active && !th.flat { base.fg(th.accent) } else { base };
+        // (A tab on a machine to be careful on has its number in red.)
+        let num_style = if s.tab_careful(tab) {
+            base.fg(th.red).add_modifier(Modifier::BOLD)
+        } else if is_active && !th.flat {
+            base.fg(th.accent)
+        } else {
+            base
+        };
         // (A tab given a color has a bar of it where the space was.)
         match tab.color {
             Some(color) => {
@@ -454,10 +461,16 @@ fn draw_tabs_side(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &m
         };
         fill(buf, Rect::new(x0, y, w as u16, each as u16), base);
         let marker = tab_marker(s, th, i, tab, is_active);
-        let num_style = if is_active && !th.flat { base.fg(th.accent) } else { base };
+        let num_style = if s.tab_careful(tab) {
+            base.fg(th.red).add_modifier(Modifier::BOLD)
+        } else if is_active && !th.flat {
+            base.fg(th.accent)
+        } else {
+            base
+        };
         if folded {
             // (A tab given a color has its number in it.)
-            let number = tab.color.map_or(num_style, |color| base.fg(color.of(th)));
+            let number = tab.color.filter(|_| !s.tab_careful(tab)).map_or(num_style, |color| base.fg(color.of(th)));
             let x = put(buf, x0, y, &format!("{:>2} ", i + 1), number, end);
             if let Some((glyph, color)) = marker {
                 put(buf, x, y, glyph, base.fg(color), end);
@@ -1340,6 +1353,12 @@ fn draw_status(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
             _ => there.host.split_whitespace().last().unwrap_or(&there.host).to_string(),
         };
         x = put(buf, x, y, &format!(" ⇢ {}", truncate(&who, 28)), bar.fg(th.accent2), left_end);
+    }
+    // A machine the user asked to be careful on says so, in red.
+    if s.careful_on(tab.panes.focused()).is_some() {
+        let start = x + 1;
+        x = put(buf, start, y, " CAREFUL ", chip_style(th, th.red, th.on_accent), left_end);
+        hits.push((Rect::new(start, y, x.saturating_sub(start), 1), Hit::Careful));
     }
     if let Some(cwd) = tab.panes.focused().cwd_shown() {
         let shown = match (&inner, &far_home, tab.panes.focused().there()) {

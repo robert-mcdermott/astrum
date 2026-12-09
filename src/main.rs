@@ -25,6 +25,7 @@ mod remote;
 mod server;
 mod service;
 mod signal;
+mod skill;
 mod snapshot;
 mod theme;
 mod ui;
@@ -90,6 +91,14 @@ enum Cmd {
         number: usize,
         /// Words that must all be in the command line
         words: Vec<String>,
+    },
+    /// Print a skill that teaches another agent, run in a pane, to use
+    /// the panes around it (astrum run, send, capture, list, status)
+    Skill {
+        /// Write it as DIR/astrum/SKILL.md, where an agent that reads
+        /// its skills from DIR finds it
+        #[arg(long, value_name = "DIR")]
+        install: Option<std::path::PathBuf>,
     },
     /// List what Astrum's keys do, with the keys each has now
     Keys {
@@ -556,6 +565,16 @@ fn main() {
                 println!("{}", history::line(entry));
             }
             Ok(())
+        }
+        Cmd::Skill { install: None } => {
+            print!("{}", skill::SKILL);
+            Ok(())
+        }
+        Cmd::Skill { install: Some(dir) } => {
+            let dir = paths::resolve(&dir.to_string_lossy(), &std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_else(|_| "/".into()));
+            skill::install(&dir).map_err(|e| anyhow::anyhow!("could not write the skill in {}: {e}", dir.display())).map(|file| {
+                println!("Wrote {}", file.display());
+            })
         }
         Cmd::Themes { json: true } => {
             let (cfg, _) = config::Config::load();

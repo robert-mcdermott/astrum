@@ -892,6 +892,28 @@ fn a_tab_is_given_a_color_that_is_kept_with_the_session() {
 }
 
 #[test]
+fn the_skill_for_other_agents_is_printed_and_written_where_asked() {
+    let sb = Sandbox::new();
+    let printed = sb.run(&["skill"]);
+    assert!(printed.starts_with("---\nname: astrum\ndescription: ") && printed.contains("astrum run --split right") && printed.contains("$ASTRUM_PANE"), "{printed}");
+    let dir = sb.root.join("home/skills");
+    let said = sb.run(&["skill", "--install", &dir.to_string_lossy()]);
+    assert!(said.contains("Wrote") && said.contains("astrum/SKILL.md"), "{said}");
+    assert_eq!(std::fs::read_to_string(dir.join("astrum/SKILL.md")).unwrap(), printed);
+
+    // What it teaches is so: a pane opened from inside one, read, typed into, and told of.
+    let c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    c.send(b"echo in-$ASTRUM-pane-$ASTRUM_PANE; id=$(astrum run --split right -- sh -c 'echo beside-$((5+5)); read line; echo got-$line; sleep 30')\r");
+    c.wait_for("beside-10");
+    c.send(b"astrum send --pane $id --enter typed-$((6+6)); sleep 0.5; astrum capture --pane $id | grep got\r");
+    c.wait_until("what the other pane shows, read back", |c| c.text().matches("got-typed-12").count() >= 2);
+    assert!(c.text().contains("in-1-pane-"), "{}", c.text());
+    c.send(b"astrum list\r");
+    c.wait_until("both panes listed", |c| c.text().contains("  pane 1 ") && c.text().contains("  pane 2 "));
+}
+
+#[test]
 fn agent_key_toggles_and_layout_follows_resize() {
     let sb = Sandbox::new();
     let c = sb.attach("main", 80, 24);
@@ -7235,6 +7257,89 @@ fn two_versions_that_cannot_talk_say_which_is_older() {
     c.wait_for("The Astrum there (9.0.0) is newer than this one");
     assert!(flowed(&c).contains("Update Astrum on this machine") && !c.text().contains("Yes, copy it there"), "{}", c.text());
     assert!(std::fs::read_to_string(far.installed()).unwrap().contains("9.0.0"), "it is left as it was");
+}
+
+#[test]
+fn on_a_machine_to_be_careful_on_the_agent_asks_first_autopilot_or_not() {
+    let (sb, bodies) = agent_sandbox("auto");
+    let far = FarBox::with_astrum(&sb);
+    let answers = |n: usize| {
+        let bodies = bodies.clone();
+        move |c: &Client| bodies.lock().unwrap().len() == 2 * n && c.text().contains("Ask anything")
+    };
+    let c = far.attach(&sb, 130, 40);
+    c.wait_for("ready$");
+    open_remote_tab(&c);
+    c.wait_for("far$");
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+
+    // On autopilot a command there is run with no question, as anywhere.
+    ask_for_tool(&c, "run_command", serde_json::json!({"command": "echo free-$((1+1))"}));
+    c.wait_until("the first answer", answers(1));
+    assert!(c.text().contains("free-2") && !c.text().contains("Run this command?"), "{}", c.text());
+    assert!(!c.lines()[39].contains("CAREFUL"));
+
+    // Right-click the tab → Be careful on this machine.
+    let tab = c.find_on_row(0, " 2 ").unwrap() + 1;
+    c.right_click(tab, 0);
+    c.wait_for("Be careful on this machine (farbox)");
+    let (col, row) = c.position_of("Be careful on this machine").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("the status bar to say so", |c| c.lines()[39].contains("CAREFUL"));
+    assert!(std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("careful = [\"farbox\"]"));
+    // Its tab has its number in red; the tab on this machine has not.
+    let number = c.find_on_row(0, " 2 ").unwrap() + 1;
+    assert_eq!(c.look(number, 0).0, "Indexed(1)", "the careful tab's number");
+    assert_ne!(c.look(c.find_on_row(0, " 1 ").unwrap() + 1, 0).0, "Indexed(1)");
+
+    // Now the same command is asked about, and there is no "don't ask again".
+    ask_for_tool(&c, "run_command", serde_json::json!({"command": "echo asked-$((2+2))"}));
+    c.wait_for("Run this command?");
+    assert!(c.text().contains("You asked to be careful on farbox") && !c.text().contains("don't ask again"), "{}", c.text());
+    assert!(!c.text().contains("asked-4"), "not run before the answer");
+    {
+        // The agent is told, too.
+        let sent = bodies.lock().unwrap();
+        assert!(sent.last().unwrap().contains("careful: the user has marked farbox"), "{}", sent.last().unwrap());
+    }
+    c.send(b"y");
+    c.wait_until("the second answer", answers(2));
+    assert!(c.text().contains("asked-4"));
+    // So is a change to a file.
+    ask_for_tool(&c, "write_file", serde_json::json!({"path": "made.txt", "content": "hello\n"}));
+    c.wait_for("Create ");
+    assert!(!far.dir.join("home/made.txt").exists() && !c.text().contains("don't ask again"), "{}", c.text());
+    c.send(b"y");
+    c.wait_until("the third answer", answers(3));
+    assert_eq!(std::fs::read_to_string(far.dir.join("home/made.txt")).unwrap(), "hello\n");
+
+    // A tab on this machine is as it was: autopilot, no question.
+    c.click(c.find_on_row(0, " 1 ").unwrap() + 1, 0);
+    c.wait_until("this machine's tab", |c| !c.lines()[39].contains("CAREFUL") && c.text().contains("ready$"));
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    ask_for_tool(&c, "run_command", serde_json::json!({"command": "echo here-$((3+3))"}));
+    c.wait_until("the fourth answer", |c| bodies.lock().unwrap().len() == 8 && c.text().contains("here-6"));
+    assert!(!c.text().contains("Run this command?"), "{}", c.text());
+
+    // The mark comes off the way it went on; one from the config file is the file's to take off.
+    c.click(c.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    c.wait_until("the far tab", |c| c.lines()[39].contains("CAREFUL"));
+    c.right_click(c.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    c.wait_for("Stop being careful on farbox");
+    let (col, row) = c.position_of("Stop being careful on farbox").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("the mark gone", |c| !c.lines()[39].contains("CAREFUL"));
+    let config = std::fs::read_to_string(sb.root.join("cfg/config.toml")).unwrap();
+    sb.write_config(&format!("careful = [\"far*\"]\n{config}"));
+    c.wait_until("careful again, by the file", |c| c.lines()[39].contains("CAREFUL"));
+    c.right_click(c.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    c.wait_for("Stop being careful on farbox");
+    let (col, row) = c.position_of("Stop being careful on farbox").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("marked in the config file");
+    assert!(c.text().contains("CAREFUL"), "still marked: {}", c.text());
 }
 
 #[test]
