@@ -4,10 +4,16 @@
 //! makes sessions persistent.
 
 mod agent_ops;
+mod anything;
+mod careful;
+mod closed;
+mod history_ops;
+mod save;
 pub mod far;
 pub mod handover;
 mod control;
 pub mod layouts;
+mod panel_sel;
 mod places;
 pub mod files;
 pub mod ports;
@@ -84,6 +90,11 @@ pub const OFFERED: &[(Action, &str, &str)] = &[
     (Action::Effort, "effort", "How hard the model thinks"),
     (Action::Theme, "theme", "Choose a theme"),
     (Action::Settings, "settings", "Settings"),
+    // (With no short name: not on the hint line, which is as long as it
+    // was. The menu has them, and their keys.)
+    (Action::Anything, "", "Find anything…"),
+    (Action::History, "", "History of commands…"),
+    (Action::UndoClose, "undo close", "Bring back what was closed"),
     (Action::Detach, "detach", "Detach (keep everything running)"),
     (Action::Help, "help", "Help"),
 ];
@@ -105,6 +116,9 @@ pub enum Ev {
     KeyChanged { tab: u64, provider: String, result: Result<Option<String>, String> },
     /// The config file was written to.
     ConfigChanged,
+    /// The file of what was chosen inside Astrum has changed (another
+    /// session may have written it).
+    StateChanged,
     /// Something from an `ssh` to a machine where shells are kept.
     Remote { reach: u64, told: crate::remote::reach::Told },
     /// A connection was made to a port here that stands for one on another
@@ -151,6 +165,46 @@ pub struct Tab {
     pub owner: Option<u64>,
     /// The space the panes were last laid out in (columns, rows).
     pub sized: (u16, u16),
+    /// A color to know the tab by, if it was given one (right-click → Color…).
+    pub color: Option<TabColor>,
+}
+
+/// A color for a tab: one of the theme's own, so it sits with the rest.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TabColor {
+    Red,
+    Yellow,
+    Green,
+    Blue,
+    Accent,
+    Second,
+}
+
+impl TabColor {
+    pub const ALL: [TabColor; 6] = [TabColor::Red, TabColor::Yellow, TabColor::Green, TabColor::Blue, TabColor::Accent, TabColor::Second];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            TabColor::Red => "Red",
+            TabColor::Yellow => "Yellow",
+            TabColor::Green => "Green",
+            TabColor::Blue => "Blue",
+            TabColor::Accent => "The theme's color",
+            TabColor::Second => "The theme's second color",
+        }
+    }
+
+    pub fn of(self, th: &Theme) -> ratatui::style::Color {
+        match self {
+            TabColor::Red => th.red,
+            TabColor::Yellow => th.yellow,
+            TabColor::Green => th.green,
+            TabColor::Blue => th.blue,
+            TabColor::Accent => th.accent,
+            TabColor::Second => th.accent2,
+        }
+    }
 }
 
 /// Everything clickable, recorded while drawing a frame.
@@ -190,6 +244,18 @@ pub enum Hit {
     Fix,
     /// Run again what was running before a restore.
     RunAgain,
+    /// Bring back the tab or pane that was closed last.
+    Undo,
+    /// Take off what was attached to the agent's prompt.
+    Unattach,
+    /// On through the settings, in a window too short to show them all.
+    SettingsMore(bool),
+    /// The same for a menu too long for the window.
+    MenuMore(bool),
+    /// Fold the list of tabs at the side, or open it out.
+    FoldTabs,
+    /// CAREFUL in the status bar: says what it means.
+    Careful,
     /// The git branch and what has changed, on the status bar: its menu.
     Git,
     /// The floating pane's frame, its title (to move it by), its corner
@@ -243,6 +309,10 @@ pub enum PickerKind {
     Mcp,
     Skills,
     Layout,
+    /// The commands that were run: choosing one types it at the prompt.
+    History,
+    /// What there is to do and to go to (see `anything`).
+    Anything,
 }
 
 const CONVERSATIONS_NOTE: &str = "Type to filter · Enter to open · Del to delete · Esc to cancel";
@@ -270,11 +340,17 @@ pub struct Picker {
 impl Picker {
     /// Indices of the items that match the filter.
     pub fn visible(&self) -> Vec<usize> {
+        // Every word typed has to be there, in the name or beside it, in
+        // any order.
         let needle = self.filter.to_lowercase();
+        let words: Vec<&str> = needle.split_whitespace().collect();
         self.items
             .iter()
             .enumerate()
-            .filter(|(_, it)| needle.is_empty() || it.label.to_lowercase().contains(&needle) || it.detail.to_lowercase().contains(&needle))
+            .filter(|(_, it)| {
+                let (label, detail) = (it.label.to_lowercase(), it.detail.to_lowercase());
+                words.iter().all(|w| label.contains(w) || detail.contains(w))
+            })
             .map(|(i, _)| i)
             .collect()
     }
@@ -370,6 +446,14 @@ pub enum MenuAction {
     /// Copy what the command the menu was opened on printed; with its
     /// command line, if true.
     CopyOutput(bool),
+    /// Put the pane's selection, or the command the menu was opened on,
+    /// to the agent with a question (see `save`).
+    AskSelection,
+    AskCommand,
+    /// Write the command and what it printed to a file: asked how, then
+    /// done (as a web page, or as text).
+    SaveCommand,
+    SaveAs(bool),
     /// Go to the prompt before (true) or after the one in view.
     Prompt(bool),
     /// Open the pane's history in the editor.
@@ -386,6 +470,11 @@ pub enum MenuAction {
     Quiet,
     /// Save a tab as a layout: asks for the layout's name.
     SaveLayout(u64),
+    /// Mark the machine a tab is on as one to be careful on, or unmark it.
+    Careful(u64),
+    /// Give a tab a color: asked which, then given (or taken away).
+    TabColorMenu(u64),
+    TabColor(u64, Option<TabColor>),
     /// The floating pane: open one, make this pane it, put it back into
     /// the splits, show it or put it away.
     FloatOpen,
@@ -394,6 +483,13 @@ pub enum MenuAction {
     FloatToggle,
     /// Move the pane the keyboard is in: the next click says where.
     MovePane,
+    /// In the agent's panel: copy what is selected; copy the reply, the
+    /// message or the command the menu was opened on; copy the block of
+    /// code it was opened on, or type it at the prompt.
+    PanelCopy,
+    PanelCopyItem,
+    PanelCopyCode,
+    PanelTypeCode,
 }
 
 /// A small menu opened at the pointer.
@@ -404,8 +500,63 @@ pub struct Menu {
     pub selected: usize,
 }
 
+/// A row of the agent's panel as it was last drawn: the item of the
+/// conversation it is of, which of that item's rows it is, the cells at
+/// its start that are not text, how wide it is, and the block of code it
+/// is in.
+#[derive(Clone, Copy, Debug)]
+pub struct PanelRow {
+    pub item: usize,
+    pub row: usize,
+    pub margin: u16,
+    pub width: u16,
+    pub code: Option<usize>,
+}
+
+/// Where the rows of a tab's conversation were last drawn, for the mouse:
+/// the column the text starts in, the row the first of them is on, and
+/// the width the text was folded to.
+#[derive(Default)]
+pub struct PanelMap {
+    pub tab: u64,
+    pub x: u16,
+    pub y: u16,
+    pub max: usize,
+    pub rows: Vec<Option<PanelRow>>,
+}
+
+/// A place in a tab's conversation as it is drawn: an item, one of its
+/// rows, and a cell of that row.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct PanelPos {
+    pub item: usize,
+    pub row: usize,
+    pub col: usize,
+}
+
+/// What is selected in the agent's panel: from where the button went down
+/// to where the pointer is. It holds for the tab and the width it was
+/// made at.
+#[derive(Clone, Debug)]
+pub struct PanelSel {
+    pub tab: u64,
+    pub max: usize,
+    pub anchor: (PanelPos, PanelPos),
+    pub head: PanelPos,
+}
+
+impl PanelSel {
+    /// Its two ends, the earlier first. (The anchor is a stretch of its
+    /// own after a double-click: a word, or a row.)
+    pub fn ordered(&self) -> (PanelPos, PanelPos) {
+        (self.anchor.0.min(self.head), self.anchor.1.max(self.head))
+    }
+}
+
 enum Drag {
     Select,
+    /// Selecting text in the agent's panel.
+    PanelSelect,
     Divider,
     Forward,
     /// Moving the divider of a split between panes.
@@ -425,6 +576,14 @@ pub struct Ui {
     menu_link: Option<crate::pane::Link>,
     /// The command the menu was opened on, where it was opened on one.
     menu_rows: Option<crate::pane::Rows>,
+    /// Where the pane's menu was opened, for one that opens from it.
+    menu_at: (u16, u16),
+    /// What the menu of the agent's panel was opened on (see `panel_sel`).
+    menu_panel: Option<panel_sel::OnPanel>,
+    /// Where the conversation was last drawn in the agent's panel, and
+    /// what is selected in it.
+    pub panel_map: std::cell::RefCell<PanelMap>,
+    pub panel_sel: Option<PanelSel>,
     /// Where the git chip was last drawn on the status bar: its menu opens
     /// above it, from the key too (the bar shows other things meanwhile).
     pub chip_at: std::cell::Cell<Option<u16>>,
@@ -460,6 +619,10 @@ impl Ui {
             link: None,
             menu_link: None,
             menu_rows: None,
+            menu_at: (0, 0),
+            menu_panel: None,
+            panel_map: std::cell::RefCell::new(PanelMap::default()),
+            panel_sel: None,
             chip_at: std::cell::Cell::new(None),
             watching: false,
             pointer: (0, 0),
@@ -631,6 +794,9 @@ pub struct Server {
     /// Commands started with `astrum run --wait`: the pane, and the
     /// client waiting to hear how it ended.
     waiting: Vec<(u64, u64)>,
+    /// Tabs and panes closed by hand, kept a while before their shells
+    /// are ended (see `closed`).
+    closed: Vec<closed::Closed>,
 }
 
 /// Write the embedded shell-integration scripts where shells can source them.
@@ -771,6 +937,12 @@ pub async fn serve(session: String, service: bool, take: Option<String>) -> Resu
         eprintln!("astrum: config: {w}");
     }
 
+    // So is what is too old of the history of commands.
+    // (With no age too old, there is still a most that are kept.)
+    if cfg.history {
+        let days = cfg.history_days;
+        tokio::task::spawn_blocking(move || crate::history::prune(days));
+    }
     // Saved conversations nobody has used for a long time are cleared out.
     let keep_days = cfg.agent.keep_conversations_days;
     if keep_days > 0 {
@@ -793,8 +965,12 @@ pub async fn serve(session: String, service: bool, take: Option<String>) -> Resu
     let config_tx = tx.clone();
     tokio::spawn(async move {
         let path = paths::config_file();
+        // (And the file of what was chosen inside Astrum, for the one
+        // thing in it that is every session's: see `careful`.)
+        let state = paths::config_dir().join("state.toml");
         let stamp = |path: &std::path::Path| std::fs::metadata(path).ok().and_then(|m| m.modified().ok().map(|at| (at, m.len())));
         let mut seen = stamp(&path);
+        let mut state_seen = stamp(&state);
         loop {
             tokio::time::sleep(Duration::from_millis(1000)).await;
             if stamp(&path) != seen {
@@ -802,6 +978,13 @@ pub async fn serve(session: String, service: bool, take: Option<String>) -> Resu
                 tokio::time::sleep(Duration::from_millis(150)).await;
                 seen = stamp(&path);
                 if config_tx.send(Ev::ConfigChanged).await.is_err() {
+                    break;
+                }
+            }
+            if stamp(&state) != state_seen {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                state_seen = stamp(&state);
+                if config_tx.send(Ev::StateChanged).await.is_err() {
                     break;
                 }
             }
@@ -893,6 +1076,7 @@ pub async fn serve(session: String, service: bool, take: Option<String>) -> Resu
         mcp: mcp_ops::McpState::new(&cfg_mcp),
         git: Default::default(),
         waiting: Vec::new(),
+        closed: Vec::new(),
         handover: handover::Handing { listener: Some(listener), accepting: Some(accepting), in_tx: Some(in_tx), service, ..Default::default() },
     };
     if let Some(state) = taken {
@@ -1068,6 +1252,8 @@ impl Server {
         self.uis().any(|ui| ui.prefix.is_some() || ui.toast.is_some() || matches!(&ui.overlay, Some(Overlay::Picker(p)) if p.loading) || matches!(&ui.overlay, Some(Overlay::Agents { .. })))
             || self.tabs.iter().any(|t| t.agent.busy || t.agent.wait.is_some() || t.panes.iter().any(|p| p.sync_pending() || p.carrying() || p.flashing() || p.to_type.is_some()))
             || (!self.service && self.tabs.is_empty() && self.clients.iter().all(|c| !c.attached))
+            // (What was closed and is still kept has its time to run out.)
+            || !self.closed.is_empty()
     }
 
     fn tick(&mut self) {
@@ -1117,6 +1303,7 @@ impl Server {
             }
         }
         self.type_commands_due();
+        self.closed_tick(now);
         self.agent_tick(now);
         self.far_tick(now);
         self.git_tick();
@@ -1158,6 +1345,7 @@ impl Server {
             Ev::Pty { pane, data } => self.on_pty(pane, &data),
             Ev::PtyExit { pane, killed, code } => {
                 self.pane_ended(pane, code);
+                self.closed_pane_ended(pane);
                 if let Some(idx) = self.find_pane(pane) {
                     // A shell killed from outside may be the first of all
                     // of them, with the machine going down: keep what is saved.
@@ -1189,6 +1377,7 @@ impl Server {
                 self.dirty = true;
             }
             Ev::KeyChanged { tab, provider, result } => self.on_key_changed(tab, provider, result),
+            Ev::StateChanged => self.careful_read_again(),
             Ev::ConfigChanged => match self.reload_config() {
                 Ok(notes) => match notes.first() {
                     Some(note) => self.toast(format!("Settings reloaded. Config problem: {note}")),
@@ -1553,14 +1742,33 @@ impl Server {
         match self.cfg.agent_panel {
             crate::config::Dock::Side => true,
             crate::config::Dock::Bottom => false,
-            crate::config::Dock::Auto => self.cols >= crate::config::WIDE_TERMINAL,
+            // (What a list of tabs at the side takes is not room for it.)
+            crate::config::Dock::Auto => self.cols.saturating_sub(self.side_tabs()) >= crate::config::WIDE_TERMINAL,
         }
+    }
+
+    /// How many columns the list of tabs takes at the left of the window:
+    /// none where the tabs are in the bar along the top, which is also
+    /// where they are in a window too small for a list.
+    pub fn side_tabs(&self) -> u16 {
+        if self.cfg.tabs != crate::config::TabsAt::Side || self.cols < ui::SIDE_TABS_FROM || self.rows < 8 {
+            return 0;
+        }
+        if self.cfg.tabs_folded { ui::SIDE_TABS_FOLDED } else { self.cfg.tabs_width.clamp(16, 40) }
+    }
+
+    /// Fold the list of tabs at the side to a few columns, or open it out.
+    fn fold_tabs(&mut self) {
+        self.cfg.tabs_folded = !self.cfg.tabs_folded;
+        self.cfg.state.tabs_folded = Some(self.cfg.tabs_folded);
+        self.cfg.save_state();
+        self.force_redraw();
     }
 
     /// Where everything goes in the window, with the agent panel open or not.
     pub fn layout(&self, panel_visible: bool) -> ui::Layout {
         let side = self.panel_beside().then_some(self.ui.side_share);
-        ui::layout(self.cols, self.rows, panel_visible, self.ui.panel_pct, side, self.cfg.status_bar)
+        ui::layout(self.cols, self.rows, panel_visible, self.ui.panel_pct, side, self.cfg.status_bar, self.side_tabs())
     }
 
     fn pane_size(&self, panel_visible: bool) -> (u16, u16) {
@@ -1633,7 +1841,7 @@ impl Server {
         let Some(pane) = self.spawn_pane(cwd, cols, rows) else { return };
         // A tab is known by the id of the pane it began with.
         let id = pane.id;
-        self.tabs.push(Tab { id, panes: panes::Panes::new(pane), name: None, agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0) });
+        self.tabs.push(Tab { id, panes: panes::Panes::new(pane), name: None, agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0), color: None });
         self.active = self.tabs.len() - 1;
         self.dirty = true;
     }
@@ -1914,17 +2122,25 @@ impl Server {
             self.remove_tab(idx);
             return;
         }
+        self.take_pane(idx, pane);
+    }
+
+    /// Take a pane out of a tab that has others, and hand it over still
+    /// running: dropping it is what ends its shell.
+    fn take_pane(&mut self, idx: usize, pane: u64) -> Option<Pane> {
+        let tab = self.tabs.get(idx).filter(|t| t.panes.len() > 1)?;
         if tab.panes.agent == pane && (tab.agent.busy || tab.agent.detached) {
             self.cancel_turn(idx, "The pane the agent was working in has closed.");
             self.tabs[idx].agent.detached = false;
         }
         let tab = &mut self.tabs[idx];
-        tab.panes.remove(pane);
+        let taken = tab.panes.take(pane);
         // (An agent still following a command of its own stays with that pane.)
         if !tab.agent.busy && !tab.agent.detached {
             tab.panes.agent = tab.panes.focus;
         }
         self.dirty = true;
+        taken
     }
 
     /// The machine the pane with the keyboard is waiting for, if its
@@ -1940,10 +2156,11 @@ impl Server {
         self.dirty = true;
     }
 
-    /// Close the pane the keyboard is in.
+    /// Close the pane the keyboard is in, by hand: it is kept a while,
+    /// to be brought back (see `closed`).
     pub fn close_pane(&mut self) {
         if let Some(pane) = self.tab().map(|t| t.panes.focus) {
-            self.remove_pane(self.active, pane);
+            self.close_pane_by_hand(self.active, pane);
         }
     }
 
@@ -1974,9 +2191,13 @@ impl Server {
         if let Some(f) = self.tabs.get(idx).and_then(|t| t.panes.float.as_ref()).filter(|_| idx == self.active) {
             items.push((if f.shown { "Hide the floating pane" } else { "Show the floating pane" }.into(), MenuAction::FloatToggle));
         }
+        items.push(("Color…".into(), MenuAction::TabColorMenu(id)));
+        // (For a tab on another machine, in front or not.)
+        items.extend(self.tabs.get(idx).and_then(|tab| self.careful_menu_item(tab)));
         items.push(("Save this tab as a layout…".into(), MenuAction::SaveLayout(id)));
         items.push(("New tab".into(), MenuAction::NewTab));
         items.push(("Close tab".into(), MenuAction::CloseTab(id)));
+        self.ui.menu_at = at;
         self.ui.overlay = Some(Overlay::Menu(Menu { at, items, selected: 0 }));
         self.dirty = true;
     }
@@ -2018,9 +2239,14 @@ impl Server {
         }
         // On a command that has ended: what it printed.
         let rows = pane.command_at(at.0.saturating_sub(rect.x), at.1.saturating_sub(rect.y)).filter(|r| r.end.is_some());
+        if pane.selection_text().is_some() {
+            items.push(("Ask the agent about the selection".to_string(), MenuAction::AskSelection));
+        }
         if rows.is_some() {
             items.push(("Copy this command's output".to_string(), MenuAction::CopyOutput(false)));
             items.push(("Copy it with the command".to_string(), MenuAction::CopyOutput(true)));
+            items.push(("Ask the agent about this command".to_string(), MenuAction::AskCommand));
+            items.push(("Save this command and its output…".to_string(), MenuAction::SaveCommand));
         }
         // (Only where the terminal that asked can read its clipboard.)
         if self.clients.iter().any(|c| Some(c.id) == self.lead && c.attached && c.pastes) {
@@ -2062,6 +2288,7 @@ impl Server {
         items.push((if tab.panes.len() > 1 { "Close pane" } else { "Close tab" }.into(), MenuAction::ClosePane));
         self.ui.menu_link = link;
         self.ui.menu_rows = rows;
+        self.ui.menu_at = at;
         self.ui.overlay = Some(Overlay::Menu(Menu { at, items, selected: 0 }));
         self.dirty = true;
     }
@@ -2112,6 +2339,7 @@ impl Server {
                 // (Nor what there is nothing to do it to.)
                 Action::NextTab | Action::PrevTab if self.tabs.len() < 2 => continue,
                 Action::Layout if layouts::names().is_empty() => continue,
+                Action::UndoClose if self.closed.is_empty() => continue,
                 Action::Watch if !running => continue,
                 Action::AgentHere if !reached => continue,
                 Action::Zoom if zoomed => "Unzoom pane",
@@ -2146,7 +2374,28 @@ impl Server {
         self.dirty = true;
         match action {
             // (A tab that has gone in the meantime: nothing to do.)
-            MenuAction::RenameTab(id) | MenuAction::MoveTab(id, _) | MenuAction::CloseTab(id) if self.tab_index(id).is_none() => {}
+            MenuAction::RenameTab(id) | MenuAction::MoveTab(id, _) | MenuAction::CloseTab(id) | MenuAction::TabColorMenu(id) | MenuAction::TabColor(id, _) if self.tab_index(id).is_none() => {}
+            MenuAction::Careful(id) => {
+                if let Some(idx) = self.tab_index(id) {
+                    self.toggle_careful(idx);
+                }
+            }
+            // Which color: asked where the tab's menu was.
+            MenuAction::TabColorMenu(id) => {
+                let now = self.tab_index(id).and_then(|idx| self.tabs[idx].color);
+                let mut items: Vec<(String, MenuAction)> = TabColor::ALL.iter().map(|&c| (format!("{}{}", c.label(), if now == Some(c) { "  ✓" } else { "" }), MenuAction::TabColor(id, Some(c)))).collect();
+                if now.is_some() {
+                    items.push(("No color".to_string(), MenuAction::TabColor(id, None)));
+                }
+                self.ui.overlay = Some(Overlay::Menu(Menu { at: self.ui.menu_at, items, selected: 0 }));
+            }
+            MenuAction::TabColor(id, color) => {
+                if let Some(idx) = self.tab_index(id) {
+                    self.tabs[idx].color = color;
+                    // (It is kept with the session.)
+                    self.schedule_save();
+                }
+            }
             MenuAction::RenameTab(id) => {
                 let idx = self.tab_index(id).unwrap_or(0);
                 self.select_tab(idx);
@@ -2159,7 +2408,7 @@ impl Server {
             }
             MenuAction::CloseTab(id) => {
                 let idx = self.tab_index(id).unwrap_or(0);
-                self.remove_tab(idx);
+                self.close_tab_by_hand(idx);
             }
             MenuAction::NewTab => self.new_tab(None),
             MenuAction::SplitRight => self.split_pane(true),
@@ -2202,6 +2451,19 @@ impl Server {
                     self.copy_output(&rows, with);
                 }
             }
+            MenuAction::AskSelection => self.ask_about_selection(),
+            MenuAction::AskCommand => {
+                if let Some(rows) = self.ui.menu_rows.take() {
+                    self.ask_about_command(&rows);
+                }
+            }
+            // (Which kind of file is asked next: the command is kept for it.)
+            MenuAction::SaveCommand => self.open_save_menu(),
+            MenuAction::SaveAs(html) => {
+                if let Some(rows) = self.ui.menu_rows.take() {
+                    self.save_command(&rows, html);
+                }
+            }
             MenuAction::Prompt(older) => self.to_prompt(older),
             MenuAction::History => self.history_in_editor(),
             MenuAction::Upgrade => {
@@ -2235,6 +2497,7 @@ impl Server {
             }
             MenuAction::FloatToggle => self.toggle_float(),
             MenuAction::MovePane => self.start_moving(),
+            MenuAction::PanelCopy | MenuAction::PanelCopyItem | MenuAction::PanelCopyCode | MenuAction::PanelTypeCode => self.panel_menu_action(action),
             MenuAction::SaveLayout(tab) => {
                 self.ui.overlay = Some(Overlay::SaveLayout { tab, text: String::new() });
                 self.dirty = true;
@@ -2281,14 +2544,20 @@ impl Server {
     }
 
     fn remove_tab(&mut self, idx: usize) {
+        self.take_tab(idx);
+    }
+
+    /// Take a tab out of the session and hand it over with its shells
+    /// still running: dropping it is what ends them.
+    fn take_tab(&mut self, idx: usize) -> Option<Tab> {
         if idx >= self.tabs.len() {
-            return;
+            return None;
         }
         if let Some(task) = self.tabs[idx].agent.task.take() {
             task.abort();
         }
         let others = self.views_tabs();
-        self.tabs.remove(idx);
+        let taken = self.tabs.remove(idx);
         self.repoint_views(others, Some(idx));
         if self.tabs.is_empty() {
             // The last shell was closed: the session is over, and there is
@@ -2299,16 +2568,22 @@ impl Server {
                 self.saving.finished = !self.saving.killed_now;
                 self.quit = Some("exited".into());
             }
-            return;
+            return Some(taken);
         }
         if self.active > idx || self.active >= self.tabs.len() {
             self.active = self.active.saturating_sub(1).min(self.tabs.len() - 1);
         }
         self.dirty = true;
+        Some(taken)
     }
 
     fn on_pty(&mut self, pane_id: u64, data: &[u8]) {
-        let Some(idx) = self.find_pane(pane_id) else { return };
+        let Some(idx) = self.find_pane(pane_id) else {
+            // (A pane that was closed and is still kept goes on being
+            // written to, for what it shows if it is brought back.)
+            self.closed_pty(pane_id, data);
+            return;
+        };
         let mut events = Vec::new();
         let began = Instant::now();
         let mut carried = None;
@@ -2353,6 +2628,7 @@ impl Server {
                     if !shown {
                         self.tabs[idx].activity = true;
                     }
+                    self.record_command(idx, pane_id, &block);
                     self.pane_finished(idx, pane_id, &block);
                     if agents {
                         self.agent_command_finished(idx, block);
@@ -2809,6 +3085,9 @@ impl Server {
             Action::ResizeDown => self.nudge_divider(panes::Dir::Down),
             Action::Zoom => self.toggle_zoom(),
             Action::Close => self.close_pane(),
+            Action::UndoClose => self.undo_close(),
+            Action::History => self.open_history(""),
+            Action::Anything => self.open_anything(),
             Action::MoveTabLeft => self.move_tab(self.active, self.active.saturating_sub(1)),
             Action::MoveTabRight => self.move_tab(self.active, (self.active + 1).min(n - 1)),
             Action::Detach => self.detach_client(client, "detached"),
@@ -3170,6 +3449,16 @@ impl Server {
                     self.layout_picked(&name);
                 }
             }
+            PickerKind::History => {
+                if let Some(cmd) = chosen {
+                    self.type_at_prompt(&cmd);
+                }
+            }
+            PickerKind::Anything => {
+                if let Some(value) = chosen {
+                    self.anything_picked(&value);
+                }
+            }
         }
     }
 
@@ -3378,7 +3667,10 @@ impl Server {
             match ev.kind {
                 MouseEventKind::Drag(MouseButton::Left) => {
                     match drag {
-                        Drag::Divider if self.panel_beside() => {
+                        // (Beside the shell or under it, as it is drawn:
+                        // a panel asked for at the side is under it where
+                        // the window has no room for the two.)
+                        Drag::Divider if self.layout(true).edge.is_some() => {
                             let cols = self.cols.max(1);
                             let right = cols.saturating_sub(col + 1);
                             self.ui.side_share = (((right as u32 * 1000 + cols as u32 / 2) / cols as u32) as u16).clamp(200, 700);
@@ -3402,6 +3694,7 @@ impl Server {
                                 tab.panes.focused_mut().update_selection(c, r);
                             }
                         }
+                        Drag::PanelSelect => self.panel_drag(col, row),
                         Drag::Forward => self.forward_mouse(&ev),
                         Drag::Tab(from) => {
                             // Over another tab: the carried tab takes its place.
@@ -3453,6 +3746,7 @@ impl Server {
                                 }
                             }
                         }
+                        Some(Drag::PanelSelect) => self.panel_release(),
                         Some(Drag::Forward) => self.forward_mouse(&ev),
                         _ => {}
                     }
@@ -3487,10 +3781,17 @@ impl Server {
                     }
                     // The wheel goes through the settings a row at a time,
                     // which brings into view what a short window cuts off.
-                    Hit::Setting(_) | Hit::SettingsClose | Hit::Overlay if matches!(self.ui.overlay, Some(Overlay::Settings(_))) => {
+                    Hit::Setting(_) | Hit::SettingsClose | Hit::SettingsMore(_) | Hit::Overlay if matches!(self.ui.overlay, Some(Overlay::Settings(_))) => {
                         let rows = settings::rows().len().max(1);
                         if let Some(Overlay::Settings(view)) = &mut self.ui.overlay {
                             view.selected = if up { view.selected.saturating_sub(1) } else { (view.selected + 1).min(rows - 1) };
+                        }
+                    }
+                    // (And through a menu, which a short window cuts off too.)
+                    Hit::MenuItem(_) | Hit::MenuMore(_) | Hit::Overlay if matches!(self.ui.overlay, Some(Overlay::Menu(_))) => {
+                        if let Some(Overlay::Menu(menu)) = &mut self.ui.overlay {
+                            let count = menu.items.len().max(1);
+                            menu.selected = if up { menu.selected.saturating_sub(1) } else { (menu.selected + 1).min(count - 1) };
                         }
                     }
                     Hit::PickerItem(_) | Hit::Overlay => {
@@ -3509,7 +3810,7 @@ impl Server {
             }
             MouseEventKind::Down(MouseButton::Middle) => {
                 if let Hit::Tab(i) | Hit::CloseTab(i) = hit {
-                    self.remove_tab(i);
+                    self.close_tab_by_hand(i);
                 } else if hit == Hit::Pane {
                     self.forward_or_ignore(&ev, &rect);
                 }
@@ -3534,6 +3835,7 @@ impl Server {
                         let link = self.link_under(col, row);
                         self.open_pane_menu((col, row), link);
                     }
+                    Hit::Panel => self.open_panel_menu((col, row)),
                     _ => {}
                 }
             }
@@ -3585,13 +3887,15 @@ impl Server {
 
     fn on_click(&mut self, ev: MouseEvent, rect: Rect, hit: Hit) {
         // Clicking outside a menu closes it.
-        if self.ui.overlay.is_some() && !matches!(hit, Hit::PickerItem(_) | Hit::MenuItem(_) | Hit::Overlay | Hit::Setting(_) | Hit::SettingsClose | Hit::Walk(_) | Hit::AgentRow(_) | Hit::PaneRow(..) | Hit::AgentYes(..) | Hit::Session(_) | Hit::SessionStop(_) | Hit::SessionYes | Hit::SessionNo) {
+        if self.ui.overlay.is_some() && !matches!(hit, Hit::PickerItem(_) | Hit::MenuItem(_) | Hit::MenuMore(_) | Hit::Overlay | Hit::Setting(_) | Hit::SettingsClose | Hit::SettingsMore(_) | Hit::Walk(_) | Hit::AgentRow(_) | Hit::PaneRow(..) | Hit::AgentYes(..) | Hit::Session(_) | Hit::SessionStop(_) | Hit::SessionYes | Hit::SessionNo) {
             match &self.ui.overlay {
                 Some(Overlay::Picker(_)) => self.close_picker(false),
                 _ => self.close_overlay(),
             }
             return;
         }
+        // What was selected in the agent's panel is let go of by a click anywhere.
+        self.ui.panel_sel = None;
         // After the prefix key, a click on the hint line does what the key would;
         // a click anywhere else lets go of the prefix and does what it always does.
         if self.ui.prefix.take().is_some() {
@@ -3606,6 +3910,13 @@ impl Server {
                 // Held and moved, the tab comes along.
                 self.ui.drag = Some(Drag::Tab(i));
             }
+            // More of a menu than a short window shows: to its last entry,
+            // or back to its first, which brings the rest in sight.
+            Hit::MenuMore(down) => {
+                if let Some(Overlay::Menu(menu)) = &mut self.ui.overlay {
+                    menu.selected = if down { menu.items.len().saturating_sub(1) } else { 0 };
+                }
+            }
             Hit::MenuItem(i) => {
                 if let Some(Overlay::Menu(menu)) = &self.ui.overlay {
                     if let Some((_, action)) = menu.items.get(i).cloned() {
@@ -3613,7 +3924,7 @@ impl Server {
                     }
                 }
             }
-            Hit::CloseTab(i) => self.remove_tab(i),
+            Hit::CloseTab(i) => self.close_tab_by_hand(i),
             Hit::NewTab => self.new_tab(None),
             Hit::Mode => self.toggle_focus(),
             Hit::Autonomy => self.cycle_autonomy(),
@@ -3626,6 +3937,14 @@ impl Server {
             Hit::Menu => self.open_main_menu(ev.column),
             Hit::Setting(row) => self.settings_click(row),
             Hit::SettingsClose => self.ui.overlay = None,
+            // More of the settings than a short window shows: to the last
+            // of them, or back to the first, which brings the rest in sight.
+            Hit::SettingsMore(down) => {
+                let rows = settings::rows().len().max(1);
+                if let Some(Overlay::Settings(view)) = &mut self.ui.overlay {
+                    view.selected = if down { rows - 1 } else { 0 };
+                }
+            }
             Hit::Walk(button) => self.walk(button),
             Hit::FindBox | Hit::FindOlder | Hit::FindNewer | Hit::CopyClose => {
                 let Some(tab) = self.tab_mut() else { return };
@@ -3655,6 +3974,10 @@ impl Server {
                 }
             }
             Hit::RunAgain => self.run_again(),
+            Hit::Undo => self.undo_close(),
+            Hit::Unattach => self.unattach(),
+            Hit::FoldTabs => self.fold_tabs(),
+            Hit::Careful => self.explain_careful(),
             Hit::Git => self.open_git_menu(ev.column),
             Hit::Upgrade => {
                 if let Some((version, _)) = self.newer_installed() {
@@ -3701,6 +4024,8 @@ impl Server {
                 if let Some(tab) = self.tab_mut() {
                     tab.focus = Focus::Agent;
                 }
+                // On the conversation, the button also begins a selection.
+                self.panel_press(ev.column, ev.row);
             }
             Hit::Choice(i) => {
                 if let Some(tab) = self.tab_mut() {

@@ -57,6 +57,8 @@ pub struct TabState {
     pub id: u64,
     #[serde(default)]
     pub name: Option<String>,
+    #[serde(default)]
+    pub color: Option<super::TabColor>,
     pub layout: Node,
     pub focus: u64,
     /// The pane the agent works in.
@@ -256,6 +258,9 @@ impl Server {
             };
             let _ = c.tx.send(ServerFrame::Msg(msg));
         }
+        // (What was closed and is still kept is not taken along: its
+        // shells are ended now.)
+        self.closed.clear();
         self.handover.exe = Some(exe);
         self.handover.due = Some(Instant::now() + SETTLE);
         Ok(version.to_string())
@@ -305,6 +310,7 @@ impl Server {
             .map(|tab| TabState {
                 id: tab.id,
                 name: tab.name.clone(),
+                color: tab.color,
                 layout: tab.panes.layout().clone(),
                 focus: tab.panes.focus,
                 agent: tab.panes.agent,
@@ -398,7 +404,7 @@ impl Server {
             }
             let mut agent = AgentSession::new();
             agent.visible = tab.panel;
-            self.tabs.push(Tab { id: tab.id, panes, name: tab.name, agent, focus: Focus::Shell, activity: false, owner: None, sized: tab.sized });
+            self.tabs.push(Tab { id: tab.id, panes, name: tab.name, agent, focus: Focus::Shell, activity: false, owner: None, sized: tab.sized, color: tab.color });
             if let Some(id) = tab.conversation {
                 conversations.push((self.tabs.len() - 1, id, tab.panel));
             }

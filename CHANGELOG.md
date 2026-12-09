@@ -3,6 +3,145 @@
 Notable changes to Astrum, newest first. Each release corresponds to one wave
 in [ROADMAP.md](ROADMAP.md).
 
+## 0.15.0 — 2026-12-09
+
+Getting text out, getting things back, and finding them. Nothing here
+changes how a window looks until you ask for it: the list of tabs at the
+side and the dimmed panes are choices, off unless made.
+
+### Text in the agent's panel, copied with the mouse
+
+- Drag across text in the agent's panel to select it, as in a pane. It is
+  copied when you let go (where "Copy text as soon as it is selected" is
+  on). A double-click takes a word, a triple-click a line, and dragging
+  past the top or bottom scrolls.
+- What is copied is the text and not its drawing: a line the panel folded
+  to fit is one line again, and the panel's margin is left out, so a long
+  command pastes as one line.
+- Right-click in the panel for a menu: copy the selection, copy the reply
+  under the pointer as the model wrote it, and on a block of code or a
+  command, copy it or type it at the prompt (typed, not run).
+
+### A tab or pane closed by mistake, brought back
+
+- A tab or pane you close (its `✕`, a middle-click, the menu or the key)
+  is kept for a minute before its shell is ended. The status bar says
+  `closed "npm" · undo`: click it, or `≡ menu` → Bring back what was
+  closed (or `Ctrl+B` then `u`), and it is back where it was with
+  everything in it still running.
+- What is kept goes on running for that minute. A tab closed to stop what
+  runs in it stops when the time is up, not at once.
+- Not kept: a shell that ended by itself (`exit`), the last tab of a
+  session, and a tab or pane on another machine. Those close at once, as
+  before.
+- `undo_close_secs = 0` in the config file closes everything at once, as
+  before 0.15.0. It is 60 unless set.
+
+### A history of commands
+
+- Astrum keeps the commands you run, to find again: the line, its folder
+  and machine, how it ended, when and how long it took. Not what it
+  printed.
+- `≡ menu` → History of commands… (or `Ctrl+B` then `H`, or `/ran words`
+  in the agent's panel) lists them, the newest first, each once, narrowed
+  as you type. Choosing one types it at the prompt and does not run it.
+- The agent can search it, without asking: "what did I run to deploy last
+  time?" has an answer.
+- It is kept in `~/.local/share/astrum/history/`, readable only by you,
+  for 90 days (`history_days`). A secret in a line is taken out before
+  the line is kept, and a line typed with a space in front is not kept at
+  all, as shells have it.
+- Settings → Keep a history of commands turns it off (`history = false`).
+  `astrum history` prints it, `astrum history words` what has those
+  words, and `astrum history --forget` deletes it.
+
+### A command put to the agent, or saved with what it printed
+
+- Right-click a selection → Ask the agent about the selection, or
+  right-click a command or its output → Ask the agent about this command.
+  The panel opens with the text attached above the prompt, for your
+  question to be typed under. Its `✕`, or Backspace with nothing typed,
+  takes it off again.
+- Right-click a command or its output → Save this command and its
+  output…: as text, or as a web page that keeps the colors. Secrets are
+  taken out, as they are for the model. The file goes to your Downloads
+  folder (your home folder where there is none, or `save_dir`), and its
+  path is copied.
+
+### Find anything
+
+- `≡ menu` → Find anything… (or `Ctrl+B` then `P`): one list, narrowed as
+  you type, of every action with its key, the tabs, the layouts, the
+  settings, the themes and the saved conversations. Choosing one does it
+  or goes there; a setting opens the settings at its row.
+- Words narrow a list in any order now, here and in every other list that
+  filters as you type.
+
+### The tabs as a list down the side, if you choose
+
+- Settings → Tabs are shown → "in a list down the side" (`tabs = "side"`).
+  A column at the left takes the place of the tab bar's row: each tab
+  with its number, its mark, its name and its `✕`, and under it what it
+  is doing: what its agent is asking or doing, what a pane of it says, or
+  else its folder and what runs there.
+- A click on `«` at its top folds it to five columns that keep the
+  numbers and the marks; `»` opens it again. `tabs_width` (24) is how
+  wide it is open.
+- In a window narrower than 70 columns the tab bar is shown instead.
+- The agent's panel goes beside the shell by itself from 140 columns of
+  what the list leaves.
+
+### Looks
+
+- **Dimmed panes.** Settings → Dim the panes the keyboard is not in
+  (`dim_panes = true`): the pane you are typing in stands out. Off unless
+  set.
+- **A color for a tab.** Right-click a tab → Color…: red, yellow, green,
+  blue, one of the theme's own two, or none. It is a bar before the tab's
+  number, kept with the session.
+- **Code in the agent's replies in color.** A block of code that names
+  its language shows comments, strings, numbers and the language's common
+  words in colors of the theme; a diff's lines are colored by their sign.
+  Not one character moves, and a block that names no language is drawn as
+  it was.
+
+### Machines to be careful on
+
+- Right-click a tab on another machine → Be careful on this machine, or
+  `careful = ["prod-*"]` in the config file (`*` stands for anything).
+  Its tabs have their numbers in red, and the status bar says `CAREFUL`
+  while the keyboard is there.
+- On such a machine the agent asks before every command and every change
+  to a file, whatever it may do elsewhere: autopilot does not apply
+  there, nor the list of commands that need no asking, nor an MCP
+  server's own list, and "don't ask again this session" is not among the
+  answers. Looking is still not asked about.
+- A machine is known by the name it was given to `ssh` and by the name it
+  gives itself. A pane in which you simply ran `ssh prod-1` counts too.
+- A mark made from the menu holds in every session at once, and comes off
+  where it went on: right-click the tab → Stop being careful on….
+
+### A skill for other agents
+
+- `astrum skill` prints a `SKILL.md` that teaches a coding agent run in a
+  pane to use the panes around it: `astrum list`, `run`, `capture`,
+  `send` and `status`, and manners (it types into and stops only what it
+  opened). `astrum skill --install DIR` writes it as
+  `DIR/astrum/SKILL.md`.
+
+### Changed
+
+- The settings screen has three more rows. In a window too short for them
+  all, `▼ more` and `▲ more` on its frame can be clicked, beside the
+  wheel and the arrow keys that already went through them.
+- A menu too long for its window (the main menu, in a window of 24 rows)
+  is gone through the same way.
+- The agent's panel is resized by its edge wherever it is drawn. With
+  `agent_panel = "side"` in a window too narrow for it, where it is drawn
+  under the shell, dragging its edge did nothing.
+- bash now tells Astrum when a line was typed with a space in front, as
+  zsh and fish did. A shell already open keeps what it loaded.
+
 ## 0.14.2 — 2026-12-01
 
 ### A tab named after its folder

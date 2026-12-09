@@ -55,6 +55,7 @@ fn tool_target(call: &ToolCall) -> String {
     match call.name.as_str() {
         "run_command" => call.str_arg("command").unwrap_or_default().to_string(),
         "read_file" | "write_file" | "edit_file" => call.str_arg("path").unwrap_or_default().to_string(),
+        "search_history" => call.str_arg("query").unwrap_or_default().to_string(),
         "find_files" | "search_files" => {
             let pattern = call.str_arg("pattern").unwrap_or_default();
             match call.str_arg("path").filter(|p| !p.is_empty() && *p != ".") {
@@ -402,9 +403,12 @@ impl Server {
             KeyCode::Right => a.input.right(),
             KeyCode::Home => a.input.home(),
             KeyCode::End => a.input.end(),
+            // With nothing typed, what was attached to the prompt is taken off.
+            KeyCode::Backspace if a.input.is_empty() && a.attached.is_some() && a.mode == InputMode::Prompt => a.attached = None,
             // Take the last waiting message back to change it.
             KeyCode::Backspace if a.input.is_empty() && !a.queued.is_empty() => {
                 let text = a.queued.pop().unwrap_or_default();
+                let text = a.queued_back(text);
                 a.input.set(&text);
             }
             KeyCode::Backspace if alt || ctrl => a.input.kill_word(),
@@ -497,6 +501,34 @@ impl Server {
             }
             return;
         }
+        // What was attached from the terminal goes with the question.
+        if let Some(attached) = a.attached.take() {
+            if self.cfg.providers.get(&self.cfg.agent.provider).filter(|_| !self.cfg.agent.model.is_empty()).is_none() {
+                let a = &mut self.tabs[idx].agent;
+                a.attached = Some(attached);
+                a.input.set(&text);
+                self.open_model_picker();
+                self.toast("Pick a model first, then press Enter again to send");
+                return;
+            }
+            let body = tools::clip_for_model(&self.scrubbed(&attached.text));
+            let sent = format!("{text}\n\n<attached from=\"the user's terminal\" what=\"{}\">\n{body}\n</attached>", attached.label.replace('"', "'"));
+            let a = &mut self.tabs[idx].agent;
+            if a.prompts.last() != Some(&text) {
+                a.prompts.push(text.clone());
+            }
+            let shown = format!("{text}\n\n❏ {}", attached.label);
+            if a.busy {
+                // (It waits as it will be shown; what it is sent as, and
+                // what it was made of, are kept beside it.)
+                a.queued.push(shown.clone());
+                a.queued_with.push(super::session::QueuedWith { shown, sent, typed: text, attached });
+                a.scroll = 0;
+            } else {
+                self.start_turn_as(idx, shown, sent);
+            }
+            return;
+        }
         if a.busy {
             // Typed while the agent works: it gets this at its next step.
             if a.prompts.last() != Some(&text) {
@@ -541,7 +573,9 @@ impl Server {
             return;
         }
         a.leave_secret();
-        let mut text = std::mem::take(&mut a.queued).join("\n");
+        let waiting = std::mem::take(&mut a.queued);
+        let mut text = waiting.into_iter().map(|shown| a.queued_back(shown)).collect::<Vec<_>>().join("\n");
+        a.queued_with.clear();
         if !a.input.is_empty() {
             text = format!("{text}\n{}", a.input.text);
         }
@@ -598,6 +632,7 @@ impl Server {
             "auto" | "autopilot" => self.set_autonomy(Autonomy::Auto),
             "clear" | "new" | "reset" => {
                 self.tabs[idx].agent.queued.clear();
+                self.tabs[idx].agent.queued_with.clear();
                 self.cancel_turn(idx, "");
                 let tab = &mut self.tabs[idx];
                 let a = &mut tab.agent;
@@ -643,6 +678,7 @@ impl Server {
             }
             "resume" | "continue" => self.resume(idx, arg),
             "conversations" | "history" => self.open_conversation_picker(idx),
+            "ran" | "commands" => self.open_history(arg),
             "copy" => {
                 let last = self.tabs[idx].agent.items.iter().rev().find_map(|i| match i {
                     Item::Assistant(t) if !t.trim().is_empty() => Some(t.clone()),
@@ -956,7 +992,7 @@ impl Server {
     }
 
     /// Text collected for the model, without the secrets in it.
-    fn scrubbed(&self, text: &str) -> String {
+    pub(super) fn scrubbed(&self, text: &str) -> String {
         match self.known_secrets() {
             Some(known) => crate::agent::redact::scrub(text, &known).0,
             None => text.to_string(),
@@ -1198,6 +1234,9 @@ impl Server {
             };
             let state = if t.up { "your commands and file tools act there" } else { "the connection to it is down right now and is being tried again; its shells are still running" };
             s.push_str(&format!("machine: {who}, another machine this tab is on over ssh; {state}\n"));
+        }
+        if let Some(name) = self.careful_on(pane) {
+            s.push_str(&format!("careful: the user has marked {name} as a machine to be careful on. Every command and every change to a file there is shown to them first, whatever you may do unasked elsewhere. Prefer looking to changing, and say what a command will do before you ask to run it\n"));
         }
         s.push_str(&format!("cwd: {}\n", pane.cwd_shown().unwrap_or("unknown")));
         s.push_str(&format!("time: {}\n", local_time()));
@@ -1671,7 +1710,7 @@ impl Server {
                 let texts = std::mem::take(&mut a.queued);
                 let mut added = Vec::new();
                 for text in texts {
-                    let sent = run::interjection(&text);
+                    let sent = run::interjection(&a.queued_sent(&text));
                     a.items.push(Item::User(text));
                     a.history.push(Msg::User(sent.clone()));
                     added.push(sent);
@@ -1688,8 +1727,15 @@ impl Server {
                 self.agent_news(idx, News::Finished);
                 // Something typed in the turn's last moment starts the next one.
                 let waiting = std::mem::take(&mut self.tabs[idx].agent.queued);
-                if !waiting.is_empty() {
+                if !waiting.is_empty() && self.tabs[idx].agent.queued_with.is_empty() {
                     self.start_turn(idx, waiting.join("\n\n"));
+                } else if !waiting.is_empty() {
+                    // (Something is attached to one of them: sent with it,
+                    // shown without.)
+                    let a = &mut self.tabs[idx].agent;
+                    let sent: Vec<String> = waiting.iter().map(|shown| a.queued_sent(shown)).collect();
+                    a.queued_with.clear();
+                    self.start_turn_as(idx, waiting.join("\n\n"), sent.join("\n\n"));
                 }
             }
             AgentEv::Failed(err) => {
@@ -1707,10 +1753,18 @@ impl Server {
     // ---- tools --------------------------------------------------------------
 
     fn on_tool_request(&mut self, idx: usize, call: ToolCall, reply: oneshot::Sender<ToolReply>) {
-        let autonomy = self.autonomy_for(idx);
+        // On a machine to be careful on, everything is asked about first,
+        // whatever the agent may do elsewhere (see `careful`).
+        let careful = self.agent_careful(idx).is_some();
+        let autonomy = if careful { Autonomy::Ask } else { self.autonomy_for(idx) };
         let unreachable = self.work_place(idx).err();
         let tab = &mut self.tabs[idx];
         match call.name.as_str() {
+            // (Looking never needs permission.)
+            "search_history" => {
+                let content = tools::clip_for_model(&self.history_for_agent(&call));
+                let _ = reply.send(ToolReply::Result { content, is_error: false });
+            }
             "read_terminal" => {
                 let lines = call.u64_arg("lines").unwrap_or(80).clamp(1, 1000) as usize;
                 let text = tab.panes.agent_mut().recent_text(lines);
@@ -1740,7 +1794,9 @@ impl Server {
             "run_command" => {
                 let cmd = call.str_arg("command").unwrap_or_default().to_string();
                 let rules = &self.cfg.agent;
-                let decision = match policy::decide(&cmd, autonomy, &rules.allow, &rules.deny) {
+                // (Nor does the list of what needs no asking apply there.)
+                let allow: &[String] = if careful { &[] } else { &rules.allow };
+                let decision = match policy::decide(&cmd, autonomy, allow, &rules.deny) {
                     // (The user's own allow list does not let a commit by, in that turn.)
                     policy::Decision::Run if self.tabs[idx].agent.commit_asked && !policy::decide(&cmd, Autonomy::Safe, &[], &rules.deny).eq(&policy::Decision::Run) => policy::Decision::Ask(None),
                     decision => decision,
@@ -1844,6 +1900,13 @@ impl Server {
     }
 
     pub(super) fn ask(&mut self, idx: usize, mut approval: Approval) {
+        // On a machine to be careful on, the question says so, and "don't
+        // ask again" is not among the answers.
+        if let Some(name) = self.agent_careful(idx) {
+            approval.choices.retain(|(choice, _)| *choice != Choice::Always);
+            approval.selected = approval.selected.min(approval.choices.len().saturating_sub(1));
+            approval.warning.get_or_insert_with(|| format!("You asked to be careful on {name}."));
+        }
         let tab = &mut self.tabs[idx];
         // Someone in the middle of typing would answer with whatever key
         // came next. Give them a moment to see the question first.

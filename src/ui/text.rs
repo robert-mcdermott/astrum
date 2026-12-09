@@ -1,6 +1,7 @@
 //! Text layout for the agent transcript: a small Markdown renderer and a
 //! style-preserving word wrapper.
 
+use super::code;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
@@ -14,6 +15,15 @@ pub struct Styles {
     pub italic: Style,
     pub code: Style,
     pub code_block: Style,
+    /// The parts of code in a block that names its language (see `code`),
+    /// and the lines of a diff.
+    pub code_comment: Style,
+    pub code_text: Style,
+    pub code_number: Style,
+    pub code_keyword: Style,
+    pub code_added: Style,
+    pub code_removed: Style,
+    pub code_hunk: Style,
     pub heading: Style,
     pub muted: Style,
     pub bullet: Style,
@@ -78,11 +88,50 @@ pub fn truncate_left(s: &str, max: usize) -> String {
     format!("…{tail}")
 }
 
+/// How a row of folded text follows from the row before it: it starts a
+/// line of its own, or it is the rest of that row's line, which was folded
+/// at a space or in the middle of a word.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Joins {
+    New,
+    Space,
+    Tight,
+}
+
+/// A row of text as it is drawn, with what it takes to get the text back
+/// out of it (see `text_between`).
+#[derive(Clone, Debug)]
+pub struct Row {
+    pub line: Line<'static>,
+    pub joins: Joins,
+    /// The cells at its start that are the drawing's own (an indent, a
+    /// mark), not the text's.
+    pub margin: usize,
+    /// The block of code it is a row of, counted from the start of the text.
+    pub code: Option<usize>,
+}
+
+impl Row {
+    fn new(line: Line<'static>) -> Self {
+        Row { line, joins: Joins::New, margin: 0, code: None }
+    }
+
+    /// What the row says, as one string.
+    pub fn text(&self) -> String {
+        self.line.spans.iter().map(|s| s.content.as_ref()).collect()
+    }
+}
+
 /// Word-wrap styled segments. Lines after the first get `indent` spaces.
 pub fn wrap(segs: &[Seg], max: usize, indent: usize) -> Vec<Vec<Seg>> {
+    wrap_joined(segs, max, indent).into_iter().map(|(line, _)| line).collect()
+}
+
+/// `wrap`, saying of each line how it follows from the one before.
+pub fn wrap_joined(segs: &[Seg], max: usize, indent: usize) -> Vec<(Vec<Seg>, Joins)> {
     let max = max.max(8);
     let indent = indent.min(max / 2);
-    let mut lines: Vec<Vec<Seg>> = vec![Vec::new()];
+    let mut lines: Vec<(Vec<Seg>, Joins)> = vec![(Vec::new(), Joins::New)];
     let mut col = 0usize;
 
     // Tokens are runs of spaces or runs of non-spaces, each with one style.
@@ -103,8 +152,8 @@ pub fn wrap(segs: &[Seg], max: usize, indent: usize) -> Vec<Vec<Seg>> {
         }
     }
 
-    let new_line = |lines: &mut Vec<Vec<Seg>>, col: &mut usize| {
-        lines.push(if indent > 0 { vec![(" ".repeat(indent), Style::default())] } else { Vec::new() });
+    let new_line = |lines: &mut Vec<(Vec<Seg>, Joins)>, col: &mut usize, joins: Joins| {
+        lines.push((if indent > 0 { vec![(" ".repeat(indent), Style::default())] } else { Vec::new() }, joins));
         *col = indent;
     };
 
@@ -113,31 +162,35 @@ pub fn wrap(segs: &[Seg], max: usize, indent: usize) -> Vec<Vec<Seg>> {
         if is_space {
             // Spaces never start a wrapped line.
             if col + w <= max && col > if lines.len() > 1 { indent } else { 0 } {
-                lines.last_mut().unwrap().push((text, style));
+                lines.last_mut().unwrap().0.push((text, style));
                 col += w;
             } else if col + w > max {
-                new_line(&mut lines, &mut col);
+                new_line(&mut lines, &mut col, Joins::Space);
             } else if lines.len() == 1 && col == 0 {
                 // Leading indentation on the very first line is meaningful.
-                lines.last_mut().unwrap().push((text, style));
+                lines.last_mut().unwrap().0.push((text, style));
                 col += w;
             }
             continue;
         }
         if col + w <= max {
-            lines.last_mut().unwrap().push((text, style));
+            lines.last_mut().unwrap().0.push((text, style));
             col += w;
             continue;
         }
         if w <= max - indent {
             // Drop a trailing space run before wrapping.
-            if let Some(last) = lines.last_mut() {
+            let mut at_space = false;
+            if let Some((last, _)) = lines.last_mut() {
                 if last.last().is_some_and(|(t, _)| t.chars().all(|c| c == ' ')) && last.len() > 1 {
                     last.pop();
+                    at_space = true;
                 }
             }
-            new_line(&mut lines, &mut col);
-            lines.last_mut().unwrap().push((text, style));
+            // (A word that follows straight on from the one before, in
+            // another style, is folded with nothing between them.)
+            new_line(&mut lines, &mut col, if at_space { Joins::Space } else { Joins::Tight });
+            lines.last_mut().unwrap().0.push((text, style));
             col += w;
             continue;
         }
@@ -147,18 +200,25 @@ pub fn wrap(segs: &[Seg], max: usize, indent: usize) -> Vec<Vec<Seg>> {
             let cw = c.width().unwrap_or(0);
             if col + cw > max {
                 if !piece.is_empty() {
-                    lines.last_mut().unwrap().push((std::mem::take(&mut piece), style));
+                    lines.last_mut().unwrap().0.push((std::mem::take(&mut piece), style));
                 }
-                new_line(&mut lines, &mut col);
+                new_line(&mut lines, &mut col, Joins::Tight);
             }
             piece.push(c);
             col += cw;
         }
         if !piece.is_empty() {
-            lines.last_mut().unwrap().push((piece, style));
+            lines.last_mut().unwrap().0.push((piece, style));
         }
     }
     lines
+}
+
+/// Folded lines as rows: a line after the first begins with its indent,
+/// which is the drawing's own.
+fn rows_of(lines: Vec<(Vec<Seg>, Joins)>, indent: usize, max: usize) -> impl Iterator<Item = Row> {
+    let indent = indent.min(max.max(8) / 2);
+    lines.into_iter().map(move |(segs, joins)| Row { line: to_line(segs), joins, margin: if joins == Joins::New { 0 } else { indent }, code: None })
 }
 
 fn to_line(segs: Vec<Seg>) -> Line<'static> {
@@ -226,9 +286,21 @@ pub fn inline(text: &str, st: &Styles, base: Style) -> Vec<Seg> {
 }
 
 /// Render Markdown-ish text into wrapped, styled lines.
+#[cfg(test)]
 pub fn markdown(text: &str, st: &Styles, max: usize) -> Vec<Line<'static>> {
-    let mut out: Vec<Line<'static>> = Vec::new();
+    markdown_rows(text, st, max).into_iter().map(|row| row.line).collect()
+}
+
+/// Render Markdown-ish text into wrapped, styled rows: the lines to draw,
+/// each with what it takes to get its text back out.
+pub fn markdown_rows(text: &str, st: &Styles, max: usize) -> Vec<Row> {
+    let mut out: Vec<Row> = Vec::new();
     let mut in_code = false;
+    // How many blocks of code have begun.
+    let mut blocks = 0usize;
+    // The language the block being drawn names, where its colors are known.
+    let mut lang: Option<code::Lang> = None;
+    let mut coloring = code::State::default();
     let all: Vec<&str> = text.lines().collect();
     let mut at = 0;
     while at < all.len() {
@@ -237,6 +309,11 @@ pub fn markdown(text: &str, st: &Styles, max: usize) -> Vec<Line<'static>> {
         let trimmed = raw.trim_start();
         if trimmed.starts_with("```") {
             in_code = !in_code;
+            if in_code {
+                blocks += 1;
+                lang = code::lang(trimmed.trim_start_matches('`'));
+                coloring = code::State::default();
+            }
             continue;
         }
         // A table: a row of cells, then a row of dashes, then the rows.
@@ -248,53 +325,70 @@ pub fn markdown(text: &str, st: &Styles, max: usize) -> Vec<Line<'static>> {
                     rows.push(table_row(next));
                     at += 1;
                 }
-                out.extend(table(&rows, &aligns, st, max));
+                out.extend(table(&rows, &aligns, st, max).into_iter().map(Row::new));
                 continue;
             }
         }
         if in_code {
             let expanded = raw.replace('\t', "    ");
+            let code = Some(blocks - 1);
+            // What each character is, where the block names a language
+            // whose colors are known; else all of it is drawn alike.
+            let kinds = lang.as_ref().map(|lang| code::kinds(&expanded, lang, &mut coloring));
+            let style_of = |i: usize| match kinds.as_ref().and_then(|k| k.get(i)) {
+                None | Some(code::Kind::Plain) => st.code_block,
+                Some(code::Kind::Comment) => st.code_comment,
+                Some(code::Kind::Text) => st.code_text,
+                Some(code::Kind::Number) => st.code_number,
+                Some(code::Kind::Keyword) => st.code_keyword,
+                Some(code::Kind::Added) => st.code_added,
+                Some(code::Kind::Removed) => st.code_removed,
+                Some(code::Kind::Hunk) => st.code_hunk,
+                Some(code::Kind::Context) => st.text,
+            };
             // Code is hard-wrapped so indentation and alignment survive.
-            let mut line = String::from("  ");
+            // (A row is its margin, then stretches of one color each.)
+            let mut spans: Vec<Span<'static>> = vec![Span::styled("  ", st.code_block)];
             let mut w = 2;
             let mut first = true;
-            for c in expanded.chars() {
+            for (i, c) in expanded.chars().enumerate() {
                 let cw = c.width().unwrap_or(0);
                 if w + cw > max.max(8) {
-                    out.push(Line::from(Span::styled(std::mem::take(&mut line), st.code_block)));
-                    line.push_str("    ");
+                    let (joins, margin) = if first { (Joins::New, 2) } else { (Joins::Tight, 4) };
+                    out.push(Row { line: Line::from(std::mem::take(&mut spans)), joins, margin, code });
+                    spans.push(Span::styled("    ", st.code_block));
                     w = 4;
                     first = false;
                 }
-                line.push(c);
+                let style = style_of(i);
+                match spans.last_mut().filter(|last| last.style == style) {
+                    Some(last) => last.content.to_mut().push(c),
+                    None => spans.push(Span::styled(c.to_string(), style)),
+                }
                 w += cw;
             }
-            let _ = first;
-            out.push(Line::from(Span::styled(line, st.code_block)));
+            let (joins, margin) = if first { (Joins::New, 2) } else { (Joins::Tight, 4) };
+            out.push(Row { line: Line::from(spans), joins, margin, code });
             continue;
         }
         if trimmed.is_empty() {
-            out.push(Line::default());
+            out.push(Row::new(Line::default()));
             continue;
         }
         let lead = raw.len() - trimmed.len();
         if let Some(h) = trimmed.strip_prefix('#') {
             let h = h.trim_start_matches('#').trim();
-            for l in wrap(&[(h.to_string(), st.heading)], max, 0) {
-                out.push(to_line(l));
-            }
+            out.extend(rows_of(wrap_joined(&[(h.to_string(), st.heading)], max, 0), 0, max));
             continue;
         }
         if trimmed.chars().all(|c| c == '-' || c == '*' || c == '_') && trimmed.len() >= 3 {
-            out.push(Line::from(Span::styled("─".repeat(max.min(40)), st.muted)));
+            out.push(Row::new(Line::from(Span::styled("─".repeat(max.min(40)), st.muted))));
             continue;
         }
         if let Some(q) = trimmed.strip_prefix('>') {
             let mut segs = vec![("▏ ".to_string(), st.muted)];
             segs.extend(inline(q.trim_start(), st, st.muted));
-            for l in wrap(&segs, max, 2) {
-                out.push(to_line(l));
-            }
+            out.extend(rows_of(wrap_joined(&segs, max, 2), 2, max));
             continue;
         }
         let bullet = ["- ", "* ", "+ "].iter().find_map(|b| trimmed.strip_prefix(b));
@@ -302,9 +396,7 @@ pub fn markdown(text: &str, st: &Styles, max: usize) -> Vec<Line<'static>> {
             let pad = " ".repeat(lead.min(12));
             let mut segs = vec![(format!("{pad}• "), st.bullet)];
             segs.extend(inline(rest, st, st.text));
-            for l in wrap(&segs, max, lead.min(12) + 2) {
-                out.push(to_line(l));
-            }
+            out.extend(rows_of(wrap_joined(&segs, max, lead.min(12) + 2), lead.min(12) + 2, max));
             continue;
         }
         let digits = trimmed.chars().take_while(|c| c.is_ascii_digit()).count();
@@ -313,9 +405,7 @@ pub fn markdown(text: &str, st: &Styles, max: usize) -> Vec<Line<'static>> {
             let marker = &trimmed[..digits + 2];
             let mut segs = vec![(format!("{pad}{marker}"), st.bullet)];
             segs.extend(inline(&trimmed[digits + 2..], st, st.text));
-            for l in wrap(&segs, max, lead.min(12) + digits + 2) {
-                out.push(to_line(l));
-            }
+            out.extend(rows_of(wrap_joined(&segs, max, lead.min(12) + digits + 2), lead.min(12) + digits + 2, max));
             continue;
         }
         let mut segs = Vec::new();
@@ -323,18 +413,106 @@ pub fn markdown(text: &str, st: &Styles, max: usize) -> Vec<Line<'static>> {
             segs.push((" ".repeat(lead.min(12)), st.text));
         }
         segs.extend(inline(trimmed, st, st.text));
-        for l in wrap(&segs, max, 0) {
-            out.push(to_line(l));
-        }
+        out.extend(rows_of(wrap_joined(&segs, max, 0), 0, max));
     }
     // Trim blank lines at the edges.
-    while out.first().is_some_and(|l| l.width() == 0) {
+    while out.first().is_some_and(|l| l.line.width() == 0) {
         out.remove(0);
     }
-    while out.last().is_some_and(|l| l.width() == 0) {
+    while out.last().is_some_and(|l| l.line.width() == 0) {
         out.pop();
     }
     out
+}
+
+/// The text of a block of code in Markdown-ish text, by its number from
+/// the start (as `Row::code` counts them), without the lines that fence it.
+pub fn code_block(text: &str, number: usize) -> Option<String> {
+    let (mut in_code, mut blocks) = (false, 0usize);
+    let mut found: Vec<&str> = Vec::new();
+    for raw in text.lines() {
+        if raw.trim_start().starts_with("```") {
+            if in_code && blocks == number + 1 {
+                break;
+            }
+            in_code = !in_code;
+            if in_code {
+                blocks += 1;
+            }
+            continue;
+        }
+        if in_code && blocks == number + 1 {
+            found.push(raw);
+        }
+    }
+    (blocks > number).then(|| found.join("\n"))
+}
+
+/// The cells of `s` from `from` up to (not including) `to`, counted as a
+/// terminal counts them.
+fn cells(s: &str, from: usize, to: usize) -> String {
+    let mut out = String::new();
+    let mut at = 0usize;
+    for c in s.chars() {
+        let w = c.width().unwrap_or(0);
+        if at >= to {
+            break;
+        }
+        if at >= from {
+            out.push(c);
+        }
+        at += w;
+    }
+    out
+}
+
+/// The text between two places in rows as they are drawn: from the cell
+/// `from` of the first row to the cell `to` of the last, both included.
+/// What comes out is the text, not its drawing: a line folded to fit is
+/// one line again, and each row's margin is left out.
+pub fn text_between(rows: &[Row], from: usize, to: usize) -> String {
+    let mut out = String::new();
+    let last = rows.len().saturating_sub(1);
+    for (i, row) in rows.iter().enumerate() {
+        let text = row.text();
+        let start = if i == 0 { from.max(row.margin) } else { row.margin };
+        let end = if i == last { to.saturating_add(1) } else { usize::MAX };
+        let piece = cells(&text, start, end);
+        let piece = if i == last { piece.as_str() } else { piece.trim_end() };
+        if i > 0 {
+            match row.joins {
+                Joins::New => out.push('\n'),
+                Joins::Space => out.push(' '),
+                Joins::Tight => {}
+            }
+        }
+        out.push_str(piece);
+    }
+    out
+}
+
+/// The word at a cell of a row: the cells it begins and ends at. A run of
+/// what is not a space, cut at the brackets and quotes around it.
+pub fn word_at(row: &Row, cell: usize) -> Option<(usize, usize)> {
+    let text = row.text();
+    let edge = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '`' | '(' | ')' | '[' | ']' | '{' | '}' | '<' | '>' | ',' | ';' | '│');
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    let (mut at, mut begun) = (0usize, None);
+    for c in text.chars() {
+        let w = c.width().unwrap_or(0);
+        if edge(c) {
+            if let Some(start) = begun.take() {
+                spans.push((start, at.saturating_sub(1)));
+            }
+        } else if begun.is_none() {
+            begun = Some(at);
+        }
+        at += w;
+    }
+    if let Some(start) = begun {
+        spans.push((start, at.saturating_sub(1)));
+    }
+    spans.into_iter().find(|(start, end)| cell >= *start && cell <= *end)
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -485,13 +663,56 @@ fn table_as_list(cells: &[Vec<Vec<Seg>>], st: &Styles, max: usize) -> Vec<Line<'
     out
 }
 
-/// Wrap plain styled text and return ready lines.
-pub fn plain(segs: &[Seg], max: usize, indent: usize) -> Vec<Line<'static>> {
-    wrap(segs, max, indent).into_iter().map(to_line).collect()
+/// Wrap plain styled text into rows ready to draw, each with what it
+/// takes to get its text back out.
+pub fn plain_rows(segs: &[Seg], max: usize, indent: usize) -> Vec<Row> {
+    rows_of(wrap_joined(segs, max, indent), indent, max).collect()
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn text_comes_back_out_of_rows_as_it_was_written() {
+        let st = styles();
+        // A line folded at spaces is one line again, with its spaces.
+        let long = "one two three four five six seven eight nine ten eleven twelve";
+        let rows = markdown_rows(long, &st, 20);
+        assert!(rows.len() > 2, "it was folded: {}", rows.len());
+        let last = rows.len() - 1;
+        assert_eq!(text_between(&rows, 0, rows[last].line.width() - 1), long);
+        // From the middle of one row to the middle of a later one.
+        assert_eq!(text_between(&rows[..2], 4, 3), "two three four five");
+        // A word too long for a row is put together again with nothing between.
+        let rows = markdown_rows("see aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa end", &st, 12);
+        let last = rows.len() - 1;
+        assert_eq!(text_between(&rows, 0, rows[last].line.width() - 1), "see aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa end");
+        // Code keeps its own indentation and loses the panel's; a line of it
+        // folded to fit is one line again.
+        let md = "Run:\n\n```sh\ncargo build --release --locked --target x86_64-unknown-linux-musl\n  indented\n```";
+        let rows = markdown_rows(md, &st, 30);
+        let code: Vec<Row> = rows.iter().filter(|r| r.code == Some(0)).cloned().collect();
+        assert!(code.len() >= 3, "{}", code.len());
+        let last = code.len() - 1;
+        assert_eq!(text_between(&code, 0, code[last].line.width() - 1), "cargo build --release --locked --target x86_64-unknown-linux-musl\n  indented");
+        assert_eq!(code_block(md, 0).as_deref(), Some("cargo build --release --locked --target x86_64-unknown-linux-musl\n  indented"));
+        assert_eq!(code_block(md, 1), None);
+        // A list's items are lines of their own; what an item folds onto is its own.
+        let rows = markdown_rows("- first item that goes on for a while\n- second", &st, 16);
+        let last = rows.len() - 1;
+        assert_eq!(text_between(&rows, 0, rows[last].line.width() - 1), "• first item that goes on for a while\n• second");
+    }
+
+    #[test]
+    fn a_word_is_found_under_a_cell() {
+        let st = styles();
+        let rows = markdown_rows("run `cargo test` (twice)", &st, 60);
+        let text = rows[0].text();
+        let at = |needle: &str| width(&text[..text.find(needle).unwrap()]);
+        assert_eq!(word_at(&rows[0], at("cargo") + 1), Some((at("cargo"), at("cargo") + 4)));
+        assert_eq!(word_at(&rows[0], at("twice")), Some((at("twice"), at("twice") + 4)));
+        assert_eq!(word_at(&rows[0], at("cargo") - 1), None);
+    }
+
     #[test]
     fn a_line_is_cut_into_pieces_that_fit_and_lose_nothing() {
         let line = format!("{}tail", "x".repeat(150));
@@ -514,6 +735,13 @@ mod tests {
             italic: s.add_modifier(Modifier::ITALIC),
             code: s.fg(Color::Cyan),
             code_block: s.fg(Color::Green),
+            code_comment: s.fg(Color::DarkGray),
+            code_text: s.fg(Color::Yellow),
+            code_number: s.fg(Color::Cyan),
+            code_keyword: s.fg(Color::Magenta),
+            code_added: s.fg(Color::Green),
+            code_removed: s.fg(Color::Red),
+            code_hunk: s.fg(Color::Cyan),
             heading: s.fg(Color::Magenta),
             muted: s.fg(Color::DarkGray),
             bullet: s.fg(Color::Blue),
@@ -522,6 +750,26 @@ mod tests {
 
     fn text_of(lines: &[Line]) -> Vec<String> {
         lines.iter().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>()).collect()
+    }
+
+    #[test]
+    fn code_that_names_its_language_is_colored_and_not_a_character_moves() {
+        let reply = "Here:\n\n```rust\nlet n = 42; // why\n\tlet s = \"a rather long piece of text that will not fit\";\n```\n\n```\nlet n = 42; // why\n```";
+        let (st, plain) = (styles(), "Here:\n\n```\nlet n = 42; // why\n\tlet s = \"a rather long piece of text that will not fit\";\n```\n\n```\nlet n = 42; // why\n```");
+        let (colored, as_before) = (markdown_rows(reply, &st, 30), markdown_rows(plain, &st, 30));
+        // The same rows, the same text in each, the same way back out.
+        assert_eq!(colored.iter().map(Row::text).collect::<Vec<_>>(), as_before.iter().map(Row::text).collect::<Vec<_>>());
+        assert_eq!(colored.iter().map(|r| (r.joins, r.margin, r.code)).collect::<Vec<_>>(), as_before.iter().map(|r| (r.joins, r.margin, r.code)).collect::<Vec<_>>());
+        assert_eq!(code_block(reply, 0).as_deref(), Some("let n = 42; // why\n\tlet s = \"a rather long piece of text that will not fit\";"));
+        // In the block that names its language: a word, a number, a comment, each its own color.
+        let first = &colored[2].line.spans;
+        let colors: Vec<(&str, Style)> = first.iter().map(|s| (s.content.as_ref(), s.style)).collect();
+        assert_eq!(colors, [("  ", st.code_block), ("let", st.code_keyword), (" n = ", st.code_block), ("42", st.code_number), ("; ", st.code_block), ("// why", st.code_comment)]);
+        // Text folded over two rows is text on both.
+        assert!(colored[4].line.spans.iter().any(|s| s.style == st.code_text) && colored[5].line.spans.iter().any(|s| s.style == st.code_text));
+        // The block that names none is one stretch of one color, as it was.
+        let last = colored.last().unwrap();
+        assert_eq!(last.line.spans.iter().map(|s| (s.content.as_ref(), s.style)).collect::<Vec<_>>(), [("  let n = 42; // why", st.code_block)]);
     }
 
     #[test]

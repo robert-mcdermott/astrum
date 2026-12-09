@@ -1,6 +1,7 @@
 //! Drawing. Every frame is composed into a ratatui `Buffer`; the server then
 //! diffs it against the previous frame and ships only the changed cells.
 
+pub mod code;
 pub mod text;
 
 use crate::config::{Autonomy, TabTitle};
@@ -9,7 +10,7 @@ use crate::paths;
 use crate::server::session::{AgentSession, InputMode, Item, ToolItem, ToolState};
 use crate::keys::Action;
 use crate::server::settings::{SECTIONS, SettingsView};
-use crate::server::{Focus, Hit, Menu, OFFERED, Overlay, Picker, Server, Tab, WALKTHROUGH_STEPS, Walk};
+use crate::server::{Focus, Hit, Menu, OFFERED, Overlay, PanelMap, PanelRow, Picker, Server, Tab, WALKTHROUGH_STEPS, Walk};
 use crate::theme::Theme;
 use alacritty_terminal::term::cell::Flags;
 use alacritty_terminal::vte::ansi::{Color as TermColor, CursorShape, NamedColor};
@@ -43,20 +44,31 @@ pub struct Layout {
 /// Where everything goes. `side`, when the agent panel is docked beside the
 /// shell, is the share of the width it takes, in thousandths; otherwise the
 /// panel sits below the shell and takes `panel_pct` of the height.
-pub fn layout(cols: u16, rows: u16, panel: bool, panel_pct: u16, side: Option<u16>, status_bar: bool) -> Layout {
+///
+/// `tabs_w` is the width of the list of tabs down the left side, where
+/// there is one: it takes those columns for the whole height, and the row
+/// the tab bar would have had goes to the shell. With 0 the tabs are in
+/// the bar along the top.
+pub fn layout(cols: u16, rows: u16, panel: bool, panel_pct: u16, side: Option<u16>, status_bar: bool, tabs_w: u16) -> Layout {
     let status_h = if status_bar && rows >= 6 { 1 } else { 0 };
-    let body = rows.saturating_sub(1 + status_h).max(1);
     let status = (status_h > 0).then(|| Rect::new(0, rows - 1, cols, 1));
-    let tabbar = Rect::new(0, 0, cols, 1);
+    // The tabs, and what is left for everything else.
+    let (tabbar, area) = if tabs_w > 0 && tabs_w < cols {
+        let h = rows.saturating_sub(status_h).max(1);
+        (Rect::new(0, 0, tabs_w, h), Rect::new(tabs_w, 0, cols - tabs_w, h))
+    } else {
+        (Rect::new(0, 0, cols, 1), Rect::new(0, 1, cols, rows.saturating_sub(1 + status_h).max(1)))
+    };
+    let body = area.height;
     // Beside the shell, if both keep a usable width.
-    if let (true, Some(share)) = (panel && cols >= 80, side) {
-        let panel_w = (((cols as u32 * share as u32 + 500) / 1000) as u16).clamp(36, cols - 41);
-        let pane_w = cols - panel_w - 1;
+    if let (true, Some(share)) = (panel && area.width >= 80, side) {
+        let panel_w = (((cols as u32 * share as u32 + 500) / 1000) as u16).clamp(36, area.width - 41);
+        let pane_w = area.width - panel_w - 1;
         return Layout {
             tabbar,
-            pane: Rect::new(0, 1, pane_w, body),
-            panel: Some(Rect::new(pane_w + 1, 1, panel_w, body)),
-            edge: Some(Rect::new(pane_w, 1, 1, body)),
+            pane: Rect::new(area.x, area.y, pane_w, body),
+            panel: Some(Rect::new(area.x + pane_w + 1, area.y, panel_w, body)),
+            edge: Some(Rect::new(area.x + pane_w, area.y, 1, body)),
             status,
         };
     }
@@ -70,12 +82,17 @@ pub fn layout(cols: u16, rows: u16, panel: bool, panel_pct: u16, side: Option<u1
     let pane_h = body - panel_h;
     Layout {
         tabbar,
-        pane: Rect::new(0, 1, cols, pane_h),
-        panel: (panel_h > 0).then(|| Rect::new(0, 1 + pane_h, cols, panel_h)),
+        pane: Rect::new(area.x, area.y, area.width, pane_h),
+        panel: (panel_h > 0).then(|| Rect::new(area.x, area.y + pane_h, area.width, panel_h)),
         edge: None,
         status,
     }
 }
+
+/// The narrowest window in which the tabs can be a list at the side.
+pub const SIDE_TABS_FROM: u16 = 70;
+/// How many columns that list takes when it is folded.
+pub const SIDE_TABS_FOLDED: u16 = 5;
 
 pub fn tab_title(tab: &Tab, by: TabTitle) -> String {
     if let Some(name) = &tab.name {
@@ -168,7 +185,11 @@ pub fn draw(s: &mut Server, buf: &mut Buffer) -> Option<Cursor> {
     let panel_visible = s.tabs[active].agent.visible;
     let l = s.layout(panel_visible);
 
-    draw_tabbar(s, &th, l.tabbar, buf, &mut hits);
+    if l.tabbar.height > 1 {
+        draw_tabs_side(s, &th, l.tabbar, buf, &mut hits);
+    } else {
+        draw_tabbar(s, &th, l.tabbar, buf, &mut hits);
+    }
 
     let mut cursor = draw_panes(s, &th, l.pane, buf, &mut hits);
     if s.tabs[active].focus != Focus::Shell {
@@ -287,31 +308,23 @@ fn draw_tabbar(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
             hover_bg(th, bar, hovered)
         };
         let start = x;
-        let num_style = if is_active && !th.flat { base.fg(th.accent) } else { base };
-        x = put(buf, x, y, &format!(" {} ", i + 1), num_style, end);
-        // Activity marker: agent working, command running, or unseen output.
-        // (An agent waiting for an answer is told apart from one at work,
-        // and one that finished while the tab was not in front is marked.)
-        // (And the same for what its panes say: one needs you, or has
-        // finished or failed while nobody could see it.)
-        use crate::signal::Need;
-        let panes = s.panes_say(i).map(|said| (said.need, said.news));
-        let marker = if tab.agent.approval.is_some() || matches!(panes, Some((Need::NeedsYou, _))) {
-            Some(("?", th.yellow))
-        } else if tab.agent.busy {
-            Some((SPINNER[s.ui.spinner % SPINNER.len()], th.accent2))
-        } else if (tab.agent.unseen && matches!(&tab.agent.ended, Some((_, crate::server::session::Ended::Failed(_))))) || panes == Some((Need::Failed, true)) {
-            Some(("✗", th.red))
-        } else if tab.agent.unseen || panes == Some((Need::Done, true)) {
-            Some(("✓", th.green))
-        } else if tab.activity {
-            Some(("●", th.accent))
-        } else if (tab.panes.iter().any(|p| p.is_busy()) || matches!(panes, Some((Need::Working, _)))) && !is_active {
-            Some(("●", th.yellow))
+        // (A tab on a machine to be careful on has its number in red.)
+        let num_style = if s.tab_careful(tab) {
+            base.fg(th.red).add_modifier(Modifier::BOLD)
+        } else if is_active && !th.flat {
+            base.fg(th.accent)
         } else {
-            None
+            base
         };
-        if let Some((glyph, color)) = marker {
+        // (A tab given a color has a bar of it where the space was.)
+        match tab.color {
+            Some(color) => {
+                x = put(buf, x, y, "▎", base.fg(color.of(th)), end);
+                x = put(buf, x, y, &format!("{} ", i + 1), num_style, end);
+            }
+            None => x = put(buf, x, y, &format!(" {} ", i + 1), num_style, end),
+        }
+        if let Some((glyph, color)) = tab_marker(s, th, i, tab, is_active) {
             x = put(buf, x, y, glyph, base.fg(color), end);
             x = put(buf, x, y, " ", base, end);
         }
@@ -338,9 +351,188 @@ fn draw_tabbar(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
     }
 }
 
+/// A tab's activity marker: agent working, command running, or unseen
+/// output. (An agent waiting for an answer is told apart from one at work,
+/// and one that finished while the tab was not in front is marked. And the
+/// same for what its panes say: one needs you, or has finished or failed
+/// while nobody could see it.)
+fn tab_marker(s: &Server, th: &Theme, i: usize, tab: &Tab, is_active: bool) -> Option<(&'static str, Color)> {
+    use crate::signal::Need;
+    let panes = s.panes_say(i).map(|said| (said.need, said.news));
+    if tab.agent.approval.is_some() || matches!(panes, Some((Need::NeedsYou, _))) {
+        Some(("?", th.yellow))
+    } else if tab.agent.busy {
+        Some((SPINNER[s.ui.spinner % SPINNER.len()], th.accent2))
+    } else if (tab.agent.unseen && matches!(&tab.agent.ended, Some((_, crate::server::session::Ended::Failed(_))))) || panes == Some((Need::Failed, true)) {
+        Some(("✗", th.red))
+    } else if tab.agent.unseen || panes == Some((Need::Done, true)) {
+        Some(("✓", th.green))
+    } else if tab.activity {
+        Some(("●", th.accent))
+    } else if (tab.panes.iter().any(|p| p.is_busy()) || matches!(panes, Some((Need::Working, _)))) && !is_active {
+        Some(("●", th.yellow))
+    } else {
+        None
+    }
+}
+
+/// What a tab is doing, in a few words, for the line under its name in the
+/// list at the side: its agent's question or work, what a pane of it says,
+/// or else where its shell is and what runs there.
+fn tab_doing(s: &Server, th: &Theme, i: usize, tab: &Tab, room: usize) -> (String, Color) {
+    use crate::server::agents_ops::{headline, Doing};
+    match s.doing(i) {
+        // (The mark before the tab's name says that its agent asks, or
+        // is at work: this is what about. A command is itself what is
+        // asked; of a file's path the end tells most.)
+        Doing::Asks { question, first, .. } => {
+            let about = if !first.is_empty() && (question == "Run this command?" || question.starts_with("Type this")) { first } else { question };
+            let text = match about.split_once(' ') {
+                Some((verb @ ("Edit" | "Create" | "Rewrite"), path)) => format!("{verb} {}", truncate_left(path, room.saturating_sub(width(verb) + 1))),
+                _ => truncate(&about, room),
+            };
+            return (text, th.yellow);
+        }
+        Doing::Working { status, on, .. } => return (truncate(if on.is_empty() { &status } else { &on }, room), th.accent2),
+        Doing::Following => return (truncate("following a command", room), th.accent2),
+        _ => {}
+    }
+    if let Some(said) = s.panes_say(i) {
+        return (truncate(&headline(said), room), th.subtext);
+    }
+    let pane = tab.panes.focused();
+    let place = pane.cwd.as_ref().filter(|_| pane.integrated).map(|cwd| if pane.there().is_some() { cwd.clone() } else { paths::tildify(cwd) });
+    // (Whichever of the two the tab's name does not already say.)
+    let named_by_folder = tab.name.is_none() && (s.cfg.tab_title == TabTitle::Folder || pane.running_cmd().is_none());
+    let panes = if tab.panes.len() > 1 { format!("{} panes · ", tab.panes.len()) } else { String::new() };
+    let room = room.saturating_sub(width(&panes));
+    let text = match (pane.running_cmd(), place) {
+        (Some(cmd), _) if named_by_folder || tab.name.is_some() => truncate(cmd, room),
+        // (Not the name over again, where the name is all there is to say.)
+        (_, Some(place)) if place == tab_title(tab, s.cfg.tab_title) => (if pane.at_prompt() { "at the prompt" } else { "" }).to_string(),
+        // (Of a long path, the end is what tells one from another.)
+        (_, Some(place)) => truncate_left(&place, room),
+        (Some(cmd), None) => truncate(cmd, room),
+        (None, None) => String::new(),
+    };
+    (format!("{panes}{text}").trim_end_matches(" · ").to_string(), th.muted)
+}
+
+/// The tabs as a list down the left side of the window, in place of the
+/// bar along the top: for each its number, its marker and its name, and
+/// under that what it is doing. The top row has the session's name and the
+/// button that folds the list to a few columns (numbers and markers only).
+fn draw_tabs_side(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Vec<(Rect, Hit)>) {
+    let bar = Style::default().fg(th.subtext).bg(th.bar);
+    fill(buf, area, bar);
+    // The line between the list and everything else.
+    let edge = area.x + area.width - 1;
+    for y in area.y..area.y + area.height {
+        if let Some(cell) = buf.cell_mut((edge, y)) {
+            cell.set_symbol("│");
+            cell.set_style(bar.fg(th.border));
+        }
+    }
+    let (x0, end) = (area.x, edge);
+    let w = (end - x0) as usize;
+    let folded = s.cfg.tabs_folded;
+    let fold_style = hover_bg(th, bar.fg(th.accent2).add_modifier(Modifier::BOLD), s.ui.hover == Some(Hit::FoldTabs));
+
+    // The top row.
+    let y = area.y;
+    if folded {
+        put(buf, x0, y, &format!("{:^w$}", "»"), fold_style, end);
+        hits.push((Rect::new(x0, y, w as u16, 1), Hit::FoldTabs));
+    } else {
+        let x = put(buf, x0, y, " ✦ ", Style::default().fg(th.accent).bg(th.bar).add_modifier(Modifier::BOLD), end);
+        let name = format!("{} ▾", truncate(&s.session, w.saturating_sub(9)));
+        let stop = put(buf, x, y, &name, hover_bg(th, bar.fg(th.muted), s.ui.hover == Some(Hit::SessionName)), end);
+        hits.push((Rect::new(x0, y, stop - x0, 1), Hit::SessionName));
+        let fx = end.saturating_sub(3);
+        put(buf, fx, y, " « ", fold_style, end);
+        hits.push((Rect::new(fx, y, 3, 1), Hit::FoldTabs));
+    }
+
+    // The tabs: two rows each where there is room for that, else one; and
+    // in a window too short for them all, those around the one in front.
+    let room = area.height.saturating_sub(2) as usize;
+    let n = s.tabs.len();
+    let each = if !folded && n * 2 <= room { 2 } else { 1 };
+    let shown = (room / each).min(n);
+    let first = s.active.min(n.saturating_sub(1)).saturating_sub(shown.saturating_sub(1)).min(n.saturating_sub(shown));
+    let mut y = area.y + 1;
+    for (i, tab) in s.tabs.iter().enumerate().skip(first).take(shown) {
+        let is_active = i == s.active;
+        let hovered = s.ui.hover == Some(Hit::Tab(i)) || s.ui.hover == Some(Hit::CloseTab(i));
+        let base = if is_active {
+            if th.flat { Style::default().add_modifier(Modifier::BOLD | Modifier::REVERSED) } else { Style::default().fg(th.text).bg(th.surface).add_modifier(Modifier::BOLD) }
+        } else {
+            hover_bg(th, bar, hovered)
+        };
+        fill(buf, Rect::new(x0, y, w as u16, each as u16), base);
+        let marker = tab_marker(s, th, i, tab, is_active);
+        let num_style = if s.tab_careful(tab) {
+            base.fg(th.red).add_modifier(Modifier::BOLD)
+        } else if is_active && !th.flat {
+            base.fg(th.accent)
+        } else {
+            base
+        };
+        if folded {
+            // (A tab given a color has its number in it.)
+            let number = tab.color.filter(|_| !s.tab_careful(tab)).map_or(num_style, |color| base.fg(color.of(th)));
+            let x = put(buf, x0, y, &format!("{:>2} ", i + 1), number, end);
+            if let Some((glyph, color)) = marker {
+                put(buf, x, y, glyph, base.fg(color), end);
+            }
+            hits.push((Rect::new(x0, y, w as u16, 1), Hit::Tab(i)));
+            y += 1;
+            continue;
+        }
+        let mut x = match tab.color {
+            Some(color) => {
+                // (Down both of its rows.)
+                for row in 0..each as u16 {
+                    put(buf, x0, y + row, "▎", base.fg(color.of(th)), end);
+                }
+                put(buf, x0 + 1, y, &format!("{} ", i + 1), num_style, end)
+            }
+            None => put(buf, x0, y, &format!(" {} ", i + 1), num_style, end),
+        };
+        if let Some((glyph, color)) = marker {
+            x = put(buf, x, y, glyph, base.fg(color), end);
+            x = put(buf, x, y, " ", base, end);
+        }
+        let close = end.saturating_sub(3);
+        put(buf, x, y, &truncate(&tab_title(tab, s.cfg.tab_title), close.saturating_sub(x) as usize), base, close);
+        let close_hover = s.ui.hover == Some(Hit::CloseTab(i));
+        put(buf, close, y, " ✕ ", if close_hover { base.fg(th.red).add_modifier(Modifier::BOLD) } else { base.fg(th.muted) }, end);
+        if each == 2 {
+            let (text, color) = tab_doing(s, th, i, tab, w.saturating_sub(4));
+            let quiet = if th.flat { base.remove_modifier(Modifier::BOLD) } else { base.fg(color).remove_modifier(Modifier::BOLD) };
+            put(buf, x0 + 3, y + 1, &text, quiet, end);
+        }
+        hits.push((Rect::new(x0, y, w as u16, each as u16), Hit::Tab(i)));
+        hits.push((Rect::new(close, y, 3, 1), Hit::CloseTab(i)));
+        y += each as u16;
+    }
+    // (Tabs there is no room for: how many, where the next would be.)
+    let hidden = n - shown;
+    let plus = hover_bg(th, bar.fg(th.accent2).add_modifier(Modifier::BOLD), s.ui.hover == Some(Hit::NewTab));
+    if y < area.y + area.height {
+        let label = match (folded, hidden) {
+            (true, _) => format!("{:^w$}", "+"),
+            (false, 0) => " + new tab".to_string(),
+            (false, more) => format!(" + new tab · {more} more"),
+        };
+        let stop = put(buf, x0, y, &label, plus, end);
+        hits.push((Rect::new(x0, y, (stop - x0).max(3), 1), Hit::NewTab));
+    }
+}
+
 // ---- terminal pane ------------------------------------------------------------
 
-fn term_color(c: TermColor, th: &Theme, recolor: bool, is_fg: bool) -> Color {
+pub(crate) fn term_color(c: TermColor, th: &Theme, recolor: bool, is_fg: bool) -> Color {
     let recolor = recolor && !th.flat;
     let indexed = |i: u8| if recolor && i < 16 { th.ansi[i as usize] } else { Color::Indexed(i) };
     let default = || if !recolor { Color::Reset } else if is_fg { th.term_fg } else { th.term_bg };
@@ -379,6 +571,34 @@ fn term_color(c: TermColor, th: &Theme, recolor: bool, is_fg: bool) -> Color {
 
 /// Draw the front tab's panes and the dividers between them. Returns the
 /// cursor of the pane the keyboard is in.
+/// Make what is drawn in `rect` fainter: a pane the keyboard is not in,
+/// for someone who has asked for those to be dimmed. Where the theme
+/// colors what programs print, each color goes part of the way to the
+/// background; elsewhere the terminal is asked to draw the text faint.
+/// (A picture is left as it is: the cells under it say which picture.)
+fn dim(buf: &mut Buffer, rect: Rect, th: &Theme, recolor: bool) {
+    let toward = match th.term_bg {
+        Color::Rgb(r, g, b) if recolor && !th.flat => Some((r as u16, g as u16, b as u16)),
+        _ => None,
+    };
+    let picture = crate::image::PLACEHOLDER.to_string();
+    for y in rect.y..rect.y + rect.height {
+        for x in rect.x..rect.x + rect.width {
+            let Some(cell) = buf.cell_mut((x, y)) else { continue };
+            if cell.symbol() == picture {
+                continue;
+            }
+            match (cell.fg, toward) {
+                (Color::Rgb(r, g, b), Some((br, bg, bb))) => {
+                    let mix = |c: u8, b: u16| ((c as u16 * 55 + b * 45) / 100) as u8;
+                    cell.fg = Color::Rgb(mix(r, br), mix(g, bg), mix(b, bb));
+                }
+                _ => cell.modifier.insert(Modifier::DIM),
+            }
+        }
+    }
+}
+
 fn draw_panes(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut Vec<(Rect, Hit)>) -> Option<Cursor> {
     let tab = s.tab()?;
     let recolor = s.cfg.theme_terminal;
@@ -415,6 +635,9 @@ fn draw_panes(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut V
             focused = *rect;
         } else {
             draw_pane(pane, *rect, buf, th, recolor, None);
+            if s.cfg.dim_panes {
+                dim(buf, *rect, th, recolor);
+            }
             hits.push((*rect, Hit::OtherPane(*id)));
         }
     }
@@ -972,6 +1195,9 @@ fn draw_status(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
         // What has a key to press after the prefix, with that key.
         let entries: Vec<(Action, String, &str)> = OFFERED
             .iter()
+            // (Bringing back what was closed: only while something is kept.
+            // And not what has no short name: that is for the menu.)
+            .filter(|&&(action, name, _)| !name.is_empty() && (action != Action::UndoClose || s.closed_last().is_some()))
             .filter_map(|&(action, name, _)| s.keymap.prefix_key(action).map(|key| (action, key.label(), name)))
             .collect();
         let entry_w = |key: &str, name: &str| (width(name) + width(key)) as u16 + 3;
@@ -1091,7 +1317,11 @@ fn draw_status(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
     if tab.panes.zoomed {
         offers.push((format!("  ⤢ zoomed · 1 of {} panes", tab.panes.len()), bar.fg(th.yellow), None));
     }
-    if let Some((version, _)) = s.newer_installed() {
+    if let Some(name) = s.closed_last() {
+        // A tab or pane was closed, and is kept for a while yet.
+        offers.push((format!("  closed {} · ", truncate(&name, 18)), bar.fg(th.yellow), None));
+        offers.push(offer("undo", Hit::Undo));
+    } else if let Some((version, _)) = s.newer_installed() {
         // A newer Astrum is installed than this session runs.
         offers.push((format!("  ⬆ {version} installed · "), bar.fg(th.green), None));
         offers.push(offer("upgrade", Hit::Upgrade));
@@ -1133,6 +1363,12 @@ fn draw_status(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut 
             _ => there.host.split_whitespace().last().unwrap_or(&there.host).to_string(),
         };
         x = put(buf, x, y, &format!(" ⇢ {}", truncate(&who, 28)), bar.fg(th.accent2), left_end);
+    }
+    // A machine the user asked to be careful on says so, in red.
+    if s.careful_on(tab.panes.focused()).is_some() {
+        let start = x + 1;
+        x = put(buf, start, y, " CAREFUL ", chip_style(th, th.red, th.on_accent), left_end);
+        hits.push((Rect::new(start, y, x.saturating_sub(start), 1), Hit::Careful));
     }
     if let Some(cwd) = tab.panes.focused().cwd_shown() {
         let shown = match (&inner, &far_home, tab.panes.focused().there()) {
@@ -1247,13 +1483,20 @@ fn md_styles(th: &Theme) -> Styles {
         italic: base.add_modifier(Modifier::ITALIC),
         code: base.fg(th.accent2),
         code_block: base.fg(th.green),
+        code_comment: base.fg(th.muted).add_modifier(Modifier::ITALIC),
+        code_text: base.fg(th.yellow),
+        code_number: base.fg(th.accent2),
+        code_keyword: base.fg(th.accent),
+        code_added: base.fg(th.green),
+        code_removed: base.fg(th.red),
+        code_hunk: base.fg(th.accent2),
         heading: base.fg(th.accent).add_modifier(Modifier::BOLD),
         muted: base.fg(th.muted),
         bullet: base.fg(th.accent),
     }
 }
 
-fn tool_line(t: &ToolItem, th: &Theme, spinner: &str, max: usize) -> Vec<Line<'static>> {
+fn tool_rows(t: &ToolItem, th: &Theme, spinner: &str, max: usize) -> Vec<text::Row> {
     let base = Style::default().fg(th.subtext).bg(th.bg);
     let (glyph, gstyle) = match t.state {
         ToolState::Proposed => ("○", base.fg(th.muted)),
@@ -1280,6 +1523,8 @@ fn tool_line(t: &ToolItem, th: &Theme, spinner: &str, max: usize) -> Vec<Line<'s
         ("edit_file", ToolState::Declined) => "Didn't edit",
         ("edit_file", _) => "Edit",
         ("read_terminal", _) => "Read the terminal",
+        ("search_history", ToolState::Running | ToolState::Proposed) => "Searching the history of commands",
+        ("search_history", _) => "Searched the history of commands",
         ("use_skill", ToolState::Running | ToolState::Proposed) => "Reading the skill",
         ("use_skill", _) => "Read the skill",
         ("command_status", ToolState::Running) => "Waiting on the command",
@@ -1306,15 +1551,17 @@ fn tool_line(t: &ToolItem, th: &Theme, spinner: &str, max: usize) -> Vec<Line<'s
     if let Some(code) = t.exit.filter(|c| *c != 0) {
         segs.push((format!("  exit {code}"), base.fg(th.red)));
     }
-    let mut lines = text::plain(&segs, max, 2);
+    let mut lines = text::plain_rows(&segs, max, 2);
     if !t.summary.is_empty() {
         let segs = vec![("  └ ".to_string(), base.fg(th.muted)), (t.summary.clone(), base.fg(th.muted))];
-        lines.extend(text::plain(&segs, max, 4));
+        lines.extend(text::plain_rows(&segs, max, 4));
     }
     lines
 }
 
-fn item_lines(item: &Item, th: &Theme, st: &Styles, spinner: &str, max: usize) -> Vec<Line<'static>> {
+/// An item of the conversation as the rows it is drawn in, each with what
+/// it takes to get its text back out (for selecting and copying).
+fn item_rows(item: &Item, th: &Theme, st: &Styles, spinner: &str, max: usize) -> Vec<text::Row> {
     let base = Style::default().fg(th.text).bg(th.bg);
     match item {
         Item::User(t) => {
@@ -1325,21 +1572,32 @@ fn item_lines(item: &Item, th: &Theme, st: &Styles, spinner: &str, max: usize) -
                     segs = vec![("  ".to_string(), base)];
                 }
                 segs.push((l.to_string(), base.add_modifier(Modifier::BOLD)));
-                lines.extend(text::plain(&segs, max, 2));
+                lines.extend(text::plain_rows(&segs, max, 2));
+            }
+            // (The mark before it, and the space under the mark, are not the text's.)
+            for row in &mut lines {
+                row.margin = 2;
             }
             lines
         }
-        Item::Assistant(t) => text::markdown(t, st, max),
-        Item::Tool(t) => tool_line(t, th, spinner, max),
+        Item::Assistant(t) => text::markdown_rows(t, st, max),
+        Item::Tool(t) => tool_rows(t, th, spinner, max),
         Item::Notice(t) => {
             let muted = Styles { text: st.muted, bold: st.muted.add_modifier(Modifier::BOLD), ..*st };
-            text::markdown(t, &muted, max)
+            text::markdown_rows(t, &muted, max)
         }
         Item::Error(t) => {
             let segs = vec![("✗ ".to_string(), base.fg(th.red).add_modifier(Modifier::BOLD)), (t.clone(), base.fg(th.red))];
-            text::plain(&segs, max, 2)
+            text::plain_rows(&segs, max, 2)
         }
     }
+}
+
+/// The rows an item of a tab's conversation is drawn in, at a width: what
+/// a selection in the panel is read back from.
+pub fn panel_item_rows(s: &Server, tab: &Tab, item: usize, max: usize) -> Vec<text::Row> {
+    let st = md_styles(&s.theme);
+    tab.agent.items.get(item).map(|item| item_rows(item, &s.theme, &st, SPINNER[0], max)).unwrap_or_default()
 }
 
 /// Lay the prompt text out into rows, reporting where the cursor falls.
@@ -1388,6 +1646,9 @@ fn draw_panel(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut V
     let base = Style::default().fg(th.text).bg(th.bg);
     fill(buf, area, base);
     hits.push((area, Hit::Panel));
+    // (Which rows hold what of the conversation is written down further on,
+    // if any of it is drawn.)
+    *s.ui.panel_map.borrow_mut() = PanelMap::default();
     let end = area.x + area.width;
     let spinner = SPINNER[s.ui.spinner % SPINNER.len()];
 
@@ -1600,6 +1861,20 @@ fn draw_panel(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut V
         }
         bottom = top;
 
+        // What is attached to the question, with a ✕ to take it off.
+        if let Some(attached) = a.attached.as_ref().filter(|_| a.mode == InputMode::Prompt && bottom > body_top + 1) {
+            let y = bottom - 1;
+            let row = base.fg(th.subtext);
+            fill(buf, Rect::new(area.x, y, area.width, 1), base);
+            let x = put(buf, inner_x, y, "❏ ", base.fg(th.accent2), end);
+            let room = (end.saturating_sub(x + 5)) as usize;
+            let x = put(buf, x, y, &truncate(&attached.label, room), row, end);
+            let hovered = s.ui.hover == Some(Hit::Unattach);
+            let stop = put(buf, x, y, " ✕ ", hover_bg(th, base.fg(th.muted), hovered), end);
+            hits.push((Rect::new(x, y, stop - x, 1), Hit::Unattach));
+            bottom = y;
+        }
+
         // Slash-command menu sits directly above the prompt.
         let menu = a.slash_matches();
         if !menu.is_empty() && bottom > body_top + 1 {
@@ -1691,25 +1966,31 @@ fn draw_panel(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut V
     let st = md_styles(th);
     // Build from the newest item backwards, only as far as is visible.
     let want = height + a.scroll;
-    let mut blocks: Vec<(Vec<Line<'static>>, bool)> = Vec::new();
+    let wrap_at = max.saturating_sub(1);
+    let mut blocks: Vec<(usize, Vec<text::Row>, bool)> = Vec::new();
     let mut have = 0usize;
-    for item in a.items.iter().rev() {
-        let lines = item_lines(item, th, &st, spinner, max.saturating_sub(1));
-        have += lines.len() + 1;
-        blocks.push((lines, matches!(item, Item::Tool(_))));
+    for (number, item) in a.items.iter().enumerate().rev() {
+        let rows = item_rows(item, th, &st, spinner, wrap_at);
+        have += rows.len() + 1;
+        blocks.push((number, rows, matches!(item, Item::Tool(_))));
         if have >= want + 1 {
             break;
         }
     }
-    let mut all: Vec<Line<'static>> = Vec::with_capacity(have);
+    // Each row with the item it is of and its place in it; `None` for the
+    // empty rows between items.
+    let mut all: Vec<(Line<'static>, Option<PanelRow>)> = Vec::with_capacity(have);
     let mut prev_tool = false;
-    for (i, (block, is_tool)) in blocks.into_iter().rev().enumerate() {
+    for (i, (number, block, is_tool)) in blocks.into_iter().rev().enumerate() {
         // Consecutive tool rows read as one compact list.
         if i > 0 && !(prev_tool && is_tool) {
-            all.push(Line::default());
+            all.push((Line::default(), None));
         }
         prev_tool = is_tool;
-        all.extend(block);
+        all.extend(block.into_iter().enumerate().map(|(row, r)| {
+            let at = PanelRow { item: number, row, margin: r.margin as u16, width: r.line.width() as u16, code: r.code };
+            (r.line, Some(at))
+        }));
     }
     let scroll = a.scroll.min(all.len().saturating_sub(height));
     let end_idx = all.len() - scroll;
@@ -1717,9 +1998,32 @@ fn draw_panel(s: &Server, th: &Theme, area: Rect, buf: &mut Buffer, hits: &mut V
     let visible = &all[start_idx..end_idx];
     // Sit the conversation at the bottom, next to the prompt.
     let y_start = bottom - visible.len() as u16;
-    for (i, line) in visible.iter().enumerate() {
-        buf.set_line(inner_x + 1, y_start + i as u16, line, inner_w.saturating_sub(1));
+    let text_x = inner_x + 1;
+    for (i, (line, _)) in visible.iter().enumerate() {
+        buf.set_line(text_x, y_start + i as u16, line, inner_w.saturating_sub(1));
     }
+    // What is selected in it, by this terminal.
+    if let Some((from, to)) = s.ui.panel_sel.as_ref().filter(|sel| sel.tab == tab.id && sel.max == wrap_at).map(|sel| sel.ordered()) {
+        for (i, (_, at)) in visible.iter().enumerate() {
+            let Some(at) = at else { continue };
+            let key = (at.item, at.row);
+            if key < (from.item, from.row) || key > (to.item, to.row) || at.width == 0 {
+                continue;
+            }
+            let first = if key == (from.item, from.row) { from.col as u16 } else { 0 }.max(at.margin);
+            let last = if key == (to.item, to.row) { to.col as u16 } else { u16::MAX }.min(at.width - 1);
+            for col in first..=last.min(inner_w.saturating_sub(2)) {
+                if first > last {
+                    break;
+                }
+                if let Some(cell) = buf.cell_mut((text_x + col, y_start + i as u16)) {
+                    let style = cell.style();
+                    cell.set_style(if th.flat { style.add_modifier(Modifier::REVERSED) } else { style.bg(th.selection).fg(if style.fg == Some(Color::Reset) { th.text } else { style.fg.unwrap_or(th.text) }) });
+                }
+            }
+        }
+    }
+    *s.ui.panel_map.borrow_mut() = PanelMap { tab: tab.id, x: text_x, y: y_start, max: wrap_at, rows: visible.iter().map(|(_, at)| *at).collect() };
     if scroll > 0 {
         let label = format!(" ↑ scrolled · {scroll} lines below ");
         let w = (width(&label) as u16).min(inner_w);
@@ -1825,12 +2129,12 @@ fn draw_overlay(s: &Server, th: &Theme, buf: &mut Buffer, hits: &mut Vec<(Rect, 
                 (format!("{} {} {} {}", key(Action::FocusLeft), short(&key(Action::FocusRight)), short(&key(Action::FocusUp)), short(&key(Action::FocusDown))), "move between panes (or click one)"),
                 (format!("{} {} {} {}", key(Action::ResizeLeft), short(&key(Action::ResizeRight)), short(&key(Action::ResizeUp)), short(&key(Action::ResizeDown))), "resize the pane (or drag a divider)"),
                 (key(Action::Zoom), "zoom: let one pane fill the tab, and back"),
-                (key(Action::Close), "close the pane, or the tab when it is the last (or click ✕)"),
+                (pair(Action::Close, Action::UndoClose), "close the pane or tab (or click ✕) / bring it back"),
                 (key(Action::Rename), "rename tab"),
                 (pair(Action::MoveTabLeft, Action::MoveTabRight), "move the tab left / right (or drag it)"),
                 ("Right-click".into(), "a menu for the tab or pane under the pointer"),
                 ("≡ menu".into(), "on the status bar: all of this, to click"),
-                (key(Action::Settings), "settings"),
+                (pair(Action::Settings, Action::Anything), "settings / find anything: one list of it all"),
                 (key(Action::Detach), "detach: leave everything running, come back with `astrum`"),
                 (key(Action::Sessions), "sessions: go to another in this terminal (or click the session's name)"),
                 ("".into(), ""),
@@ -1852,7 +2156,7 @@ fn draw_overlay(s: &Server, th: &Theme, buf: &mut Buffer, hits: &mut Vec<(Rect, 
                 ("Drag".into(), "select text (copies on release); double-click a word"),
                 ("Shift+drag".into(), "select inside programs that use the mouse"),
                 ("Ctrl+click".into(), "open the link under the pointer (or right-click it)"),
-                (key(Action::Find), "find in scrollback (or ≡ menu, or right-click the pane)"),
+                (pair(Action::Find, Action::History), "find in scrollback / the commands that were run"),
                 (key(Action::CopyMode), "copy mode: move with the keys, v select, y copy, q quit"),
                 (format!("{p} {p}"), "send the prefix key itself to the shell"),
                 ("".into(), ""),
@@ -1948,6 +2252,16 @@ fn draw_settings(s: &Server, th: &Theme, view: &SettingsView, buf: &mut Buffer, 
         let vx = end.saturating_sub(width(&value) as u16 + 2);
         put(buf, vx, y, &value, style.fg(if th.flat { Color::Reset } else { th.accent2 }), end);
         hits.push((line, Hit::Setting(row)));
+    }
+    // Where the window is too short for them all: which way there are
+    // more, to click (the wheel and the arrow keys go there too).
+    for (more, label, y) in [(first > 0, " ▲ more ", area.y), (first + room < lines.len(), " ▼ more ", area.y + area.height - 1)] {
+        if more {
+            let down = y != area.y;
+            let x = end.saturating_sub(width(label) as u16 + if down { 2 } else { 6 });
+            let stop = put(buf, x, y, label, hover_bg(th, base.fg(th.accent2), s.ui.hover == Some(Hit::SettingsMore(down))), end);
+            hits.push((Rect::new(x, y, stop - x, 1), Hit::SettingsMore(down)));
+        }
     }
     let foot = area.y + area.height - 2;
     let note = format!("Click a row to change it · Esc closes · everything else: {}", paths::tildify(&paths::config_file().to_string_lossy()));
@@ -2263,11 +2577,21 @@ fn draw_menu(s: &Server, th: &Theme, menu: &Menu, buf: &mut Buffer, hits: &mut V
     Clear.render(area, buf);
     Block::bordered().border_type(BorderType::Rounded).border_style(Style::default().fg(th.border).bg(th.bg)).style(base).render(area, buf);
     hits.push((area, Hit::Overlay));
-    for (i, (label, _)) in menu.items.iter().enumerate() {
-        let row = Rect::new(area.x + 1, area.y + 1 + i as u16, area.width.saturating_sub(2), 1);
-        if row.y + 1 >= area.y + area.height {
-            break;
+    // In a window too short for the whole menu: as many entries as fit,
+    // the chosen one among them, and on the frame which way there are
+    // more (to click; the wheel and the arrow keys go there too).
+    let (shown, n) = (area.height.saturating_sub(2) as usize, menu.items.len());
+    let first = if n > shown { menu.selected.min(n - 1).saturating_sub(shown.saturating_sub(1)).min(n - shown) } else { 0 };
+    for (more, label, my) in [(first > 0, " ▲ more ", area.y), (first + shown < n, " ▼ more ", area.y + area.height.saturating_sub(1))] {
+        if more && area.width as usize > width(label) + 2 {
+            let down = my != area.y;
+            let mx = (area.x + area.width).saturating_sub(width(label) as u16 + 2);
+            let stop = put(buf, mx, my, label, hover_bg(th, base.fg(th.accent2), s.ui.hover == Some(Hit::MenuMore(down))), area.x + area.width - 1);
+            hits.push((Rect::new(mx, my, stop - mx, 1), Hit::MenuMore(down)));
         }
+    }
+    for (i, (label, _)) in menu.items.iter().enumerate().skip(first).take(shown) {
+        let row = Rect::new(area.x + 1, area.y + 1 + (i - first) as u16, area.width.saturating_sub(2), 1);
         let chosen = i == menu.selected || s.ui.hover == Some(Hit::MenuItem(i));
         let style = if !chosen {
             base

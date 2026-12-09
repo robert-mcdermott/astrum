@@ -234,6 +234,59 @@ Another terminal window is showing the same tab, and the tab's shells are
 sized for the window that used it last. Press a key or click in this window
 to bring them over to its size.
 
+## Tabs, panes and the history of commands
+
+### A tab I closed is still running
+
+For a minute, yes. A tab or pane you close is kept, still running, so that
+`undo` on the status bar can bring it back; when the minute is up its
+shells are ended. To have closing end them at once, as it did before
+0.15.0, set this in the config file:
+
+```toml
+undo_close_secs = 0
+```
+
+A tab or pane on another machine, and the last tab of a session, are closed
+at once either way. See [Bringing back what you
+closed](tabs-and-panes.html#bringing-back).
+
+### `undo` is not offered after closing
+
+It is offered for a minute, and not for a shell that ended by itself
+(`exit`), the last tab of a session, or a tab or pane on another machine.
+`≡ menu` → Bring back what was closed is the same thing, and is on the menu
+only while something is kept.
+
+### A command is in the history that should not be
+
+Type a space before a command and it is not kept, as in your shell. To
+remove what is there, `astrum history --forget` deletes all of it; to keep
+none at all, turn off `≡ menu` → Settings → **Keep a history of commands**.
+A password or key in a command line is taken out before the line is
+written, where it has a shape Astrum knows: see
+[Secrets](agent.html#secrets).
+
+### The history is empty, or misses commands
+
+A command is kept when it ends at a prompt Astrum follows, which needs
+shell integration: zsh, bash and fish have it. A shell opened before
+upgrading to 0.15.0 keeps what it loaded; open a new tab. A program that
+never returns to the prompt (one still running) is not there yet.
+
+### The list of tabs at the side is gone
+
+In a window narrower than 70 columns, or with fewer than 8 rows, there is
+no room for it and the tab bar is shown instead. Widen the window and it is
+back. `»` at the top left opens a list that was folded.
+
+### The agent asks about everything on one machine
+
+That machine is marked as one to be careful on: the status bar says
+`CAREFUL` there and the tab's number is red. Right-click the tab → **Stop
+being careful on …**, or take its name out of `careful` in the config
+file. See [Machines to be careful on](agent.html#machines-to-be-careful-on).
+
 ## Copying and links
 
 ### Copied text does not reach the clipboard

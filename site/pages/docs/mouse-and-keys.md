@@ -15,6 +15,9 @@ Nothing in Astrum needs a keyboard shortcut. The tab bar, the status bar and eve
 | Move a tab | drag it along the tab bar | <kbd>Ctrl+B</kbd> <kbd><</kbd> / <kbd>></kbd> |
 | Rename a tab | right-click it → Rename | <kbd>Ctrl+B</kbd> <kbd>,</kbd> |
 | Close a tab | click its `✕`, or middle-click it | <kbd>Ctrl+B</kbd> <kbd>x</kbd> in its last pane, or `exit` |
+| Bring back a tab or pane you just closed | click `undo` on the status bar, or `≡ menu` → Bring back what was closed | <kbd>Ctrl+B</kbd> <kbd>u</kbd> |
+| Give a tab a color | right-click it → Color… | |
+| Show the tabs as a list down the side | `≡ menu` → Settings → Tabs are shown | |
 | Split a pane | right-click it → Split right / Split down | <kbd>Ctrl+B</kbd> <kbd>\|</kbd> / <kbd>-</kbd> |
 | Go to another pane | click it | <kbd>Ctrl+B</kbd> and an arrow key |
 | Resize panes | drag the divider between them | <kbd>Ctrl+B</kbd>, then <kbd>Alt</kbd> and an arrow key |
@@ -26,6 +29,11 @@ Nothing in Astrum needs a keyboard shortcut. The tab bar, the status bar and eve
 | Open or copy a link | right-click it → Open link / Copy link, or <kbd>Ctrl</kbd>-click it | |
 | Open a file a pane names, at its line | <kbd>Ctrl</kbd>-click it, or right-click it → Open in editor | |
 | Copy what a command printed | right-click it → Copy this command's output | |
+| Save a command and what it printed to a file | right-click it → Save this command and its output… | |
+| Ask the agent about a command, or about what you selected | right-click it → Ask the agent about this command / the selection | |
+| Copy text from the agent panel | drag across it (copied when you let go); right-click for more | |
+| Find anything: an action, a tab, a setting, a theme | `≡ menu` → Find anything… | <kbd>Ctrl+B</kbd> <kbd>P</kbd> |
+| Find a command you ran before, and type it again | `≡ menu` → History of commands… | <kbd>Ctrl+B</kbd> <kbd>H</kbd> |
 | Paste | your terminal's own paste; or right-click the pane → Paste, where Astrum can read the clipboard (not over `ssh`) | your terminal's own paste key |
 | Go from prompt to prompt | right-click the pane → Previous prompt / Next prompt | <kbd>[</kbd> / <kbd>]</kbd> in copy mode |
 | Open a pane's history in your editor | right-click the pane → Open the history in my editor | |
@@ -35,6 +43,7 @@ Nothing in Astrum needs a keyboard shortcut. The tab bar, the status bar and eve
 | Explain or fix a failed command | click `explain` or `fix` on the status bar | <kbd>Ctrl+B</kbd> <kbd>e</kbd> / <kbd>f</kbd> |
 | Have the agent watch a running command | click `watch` on the status bar | <kbd>Ctrl+B</kbd> <kbd>o</kbd> |
 | Take the agent into a shell you reached | click `take the agent in` on the status bar | <kbd>Ctrl+B</kbd> <kbd>i</kbd> |
+| Have the agent ask before everything on one machine | right-click a tab on it → Be careful on this machine | |
 | Browse the network another machine is on | in a [tab on that machine](other-machines.html#the-other-machine-s-network-through-a-proxy), `≡ menu` → Use this machine's network from here (proxy)… → Open a browser through … | `/proxy` in the agent panel |
 | Give a file to another machine | in a [tab on that machine](other-machines.html#giving-a-file-to-the-other-machine), drop the file on the terminal, or paste it, and choose Send… | |
 | Open a server on another machine in your browser | in a [tab on that machine](other-machines.html#using-a-port-there-from-here), right-click the `http://localhost:…` address it printed → Open link | `/forward 3000` in the agent panel |
@@ -63,6 +72,8 @@ Nothing in Astrum needs a keyboard shortcut. The tab bar, the status bar and eve
 - Turn the mouse wheel anywhere over the tab bar to step through the tabs.
 - Right-click a tab for its menu.
 
+All of this is the same where the tabs are [a list down the side](tabs-and-panes.html#tabs-at-the-side); there `«` at the top of the list folds it to a few columns, and `»` opens it again.
+
 ### In a pane
 
 - Click a pane to type in it.
@@ -72,6 +83,14 @@ Nothing in Astrum needs a keyboard shortcut. The tab bar, the status bar and eve
 - Drag the line between two panes to resize them.
 - Right-click for the pane's menu.
 
+### In the agent panel
+
+- Click in the panel to type in it.
+- Drag across text to select it; it is copied when you let go. Double-click selects a word, and a third click the whole line.
+- Turn the wheel to scroll back through the conversation.
+- Click an answer to a question the agent asks.
+- Right-click a reply, a block of code or a command for [what can be copied or typed at the prompt](agent.html#copying-from-the-panel).
+
 ### The status bar
 
 Every piece of the status bar that does something can be clicked:
@@ -80,6 +99,8 @@ Every piece of the status bar that does something can be clicked:
 | --- | --- |
 | `SHELL` / `✦ AGENT` | switches your typing between the shell and the agent |
 | `^Space agent` / `^Space shell` | the same: a reminder of the key that does it |
+| `closed "name" · undo` (for a minute after you close a tab or pane) | [brings it back](tabs-and-panes.html#bringing-back) where it was |
+| `CAREFUL` (on a machine you asked to be careful on) | says what that means |
 | `explain`, `fix` (after a command fails) | has the agent explain the failure, or fix it |
 | `watch` (while a command of yours runs) | has the agent follow the command and say how it went |
 | `take the agent in` (while `ssh`, `sudo -s` and the like run) | carries the agent into the shell you reached |
@@ -113,7 +134,9 @@ Click `≡ menu` at the right-hand end of the status bar for a menu of every act
 
 {{shot menu | The ≡ menu open above the status bar, over an editor and a test run side by side, listing every action from New tab to Help, with the key for each at its right | The ≡ menu}}
 
-It lists, in order: New tab, New tab on another machine…, Split right, Split down, Zoom pane, Close pane, Next tab and Previous tab (with more than one tab), Rename tab, Find in scrollback, Select with the keyboard, Talk to the agent, Agents and panes at a glance, Sessions…, Open a layout… (once you have one), Explain the last command, Fix the last command, Watch the running command (while one runs), Take the agent into this shell (ssh, sudo…) (while `ssh` or the like runs), Choose a model, How hard the model thinks, Choose a theme, Settings, Detach (keep everything running), and Help.
+It lists, in order: New tab, New tab on another machine…, Split right, Split down, Zoom pane, Close pane, Next tab and Previous tab (with more than one tab), Rename tab, Find in scrollback, Select with the keyboard, Talk to the agent, Agents and panes at a glance, Sessions…, Open a layout… (once you have one), Explain the last command, Fix the last command, Watch the running command (while one runs), Take the agent into this shell (ssh, sudo…) (while `ssh` or the like runs), Choose a model, How hard the model thinks, Choose a theme, Settings, Find anything…, History of commands…, Bring back what was closed (while something closed is still kept), Detach (keep everything running), and Help.
+
+In a window too short for all of it, the menu shows what fits, with `▼ more` on its frame: click that, or turn the wheel over the menu, for the rest, and `▲ more` to go back.
 
 Some entries follow the moment: Zoom pane is there only in a tab with more than one pane, and reads Unzoom pane while one is zoomed; Close pane reads Close tab when the tab has only one; Talk to the agent reads Hide the agent panel while the panel is open.
 
@@ -129,8 +152,11 @@ Right-click a tab or a pane for a menu of what can be done with it. Click an ent
 | --- | --- |
 | Rename | names the tab |
 | Move left, Move right | moves the tab one place (offered where there is a place to move to) |
+| Color… | gives the tab a color, shown as a bar before its number, or takes it off |
+| Be careful on this machine, Stop being careful on… | for a tab on another machine: has the agent [ask before everything there](agent.html#machines-to-be-careful-on), or no longer |
+| Save this tab as a layout… | keeps the tab's splits and commands under a name, to [open again](layouts.html) |
 | New tab | opens a new tab |
-| Close tab | closes the tab and its shells |
+| Close tab | closes the tab; `undo` on the status bar brings it back for a minute |
 
 ### On a pane
 
@@ -139,6 +165,9 @@ Right-click a tab or a pane for a menu of what can be done with it. Click an ent
 | Open link, Copy link | when you right-click a link: opens it (web and mail links only), or copies where it goes |
 | Split right, Split down | splits the pane in two |
 | Find… | opens a search of the pane's scrollback |
+| Copy this command's output, Copy it with the command | on a command or what it printed: copies it whole |
+| Ask the agent about this command, Ask the agent about the selection | hands it to the agent, for your question to go with |
+| Save this command and its output… | writes it to a file, as text or as a web page with its colors |
 | Zoom, Unzoom | lets the pane fill the tab, and back (with more than one pane) |
 | Close pane | closes the pane; reads Close tab when it is the tab's only pane |
 

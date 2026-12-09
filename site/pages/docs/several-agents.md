@@ -34,6 +34,11 @@ A mark before a tab's name says how its agent, and its panes, are doing:
 command that finished, in a tab you have not looked at since; a `●` in
 another color says that a command is still running there.
 
+With several agents at work, the tab bar's marks say that something is
+going on but not what. The tabs can be [a list down the
+side](tabs-and-panes.html#tabs-at-the-side) instead, where each has a line
+under its name for what its agent is asking or running.
+
 ## The status bar
 
 When something in other tabs needs you, the status bar says how many:
@@ -186,6 +191,34 @@ way, and a window that has that tab in front is not told at all. A pane that
 says the same thing again is not told of twice, and no pane is told of more
 than once in two seconds. Whether a notification then appears on screen is
 up to the terminal and the system's notification settings.
+
+## Another agent, run in a pane
+
+Astrum's own agent is not the only one you may run. A coding agent started
+as a program in a pane sees only its own pane, unless it is told what is
+around it. `astrum skill` prints a skill that tells it:
+
+```bash
+astrum skill --install ~/.claude/skills
+```
+
+writes `~/.claude/skills/astrum/SKILL.md`; give it the folder your agent
+reads its skills from. `astrum skill` alone prints the file, to put where
+you like. It teaches the agent to:
+
+- see the tabs and panes of the session (`astrum list`), and which pane it
+  is in itself (`$ASTRUM_PANE`);
+- start something in a pane beside it, or in a floating pane, and wait for
+  it to end (`astrum run`);
+- read what a pane shows (`astrum capture`);
+- type into a pane it opened (`astrum send`);
+- say what it is doing, which the tab bar and the list of agents then show
+  (`astrum status`).
+
+It is also told its manners: to type into and stop only what it opened
+itself, and to leave the session's own commands (`astrum kill`, `astrum
+upgrade`) alone. These are the commands of [Scripting](scripting.html), and
+they need nothing but the skill: no server to configure.
 
 ## What the agents share
 

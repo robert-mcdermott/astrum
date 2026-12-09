@@ -226,7 +226,7 @@ impl Server {
             }
             let Some(id) = list.first().map(|p| p.id) else { continue };
             let panes = Panes::restored(list, &node, &ids, 0, false);
-            self.tabs.push(Tab { id, panes, name: part.name.clone().filter(|n| !n.trim().is_empty()), agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0) });
+            self.tabs.push(Tab { id, panes, name: part.name.clone().filter(|n| !n.trim().is_empty()), agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0), color: None });
         }
         let opened = self.tabs.len() - first;
         if opened == 0 {

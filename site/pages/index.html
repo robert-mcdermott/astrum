@@ -31,7 +31,7 @@ description: A persistent terminal with tabs, mouse support and a built-in AI ag
 <div class="card"><span class="glyph" aria-hidden="true">$_</span><h3>Feels like your own shell</h3><p>Run <code>astrum</code> and you are in your usual zsh, bash or fish, with your own prompt and colors, plus a tab bar.</p></div>
 <div class="card"><span class="glyph" aria-hidden="true">↺</span><h3>Sessions survive</h3><p>Close the window and come back later: every tab, running program and scrollback is still there. After a reboot the tabs, splits and directories come back too.</p></div>
 <div class="card"><span class="glyph" aria-hidden="true">⌖</span><h3>Made for the mouse too</h3><p>Click tabs, <code>+</code> and <code>✕</code>, drag dividers, scroll with the wheel, right-click for a menu, and find everything else in <code>≡ menu</code>. Keys are there for people who want them.</p></div>
-<div class="card"><span class="glyph" aria-hidden="true">⊞</span><h3>Room to work</h3><p>Split a tab into panes, search the scrollback, open links, see the pictures programs print, and look at one session from several windows.</p></div>
+<div class="card"><span class="glyph" aria-hidden="true">⊞</span><h3>Room to work, and nothing lost</h3><p>Split a tab into panes, search the scrollback, open links, and see the pictures programs print. A tab closed by mistake comes back with a click, and every command you ran is kept to find again.</p></div>
 <div class="card"><span class="glyph" aria-hidden="true">⇄</span><h3>Other machines, kept</h3><p>Open a tab on a server over your own <code>ssh</code>: its shells stay there, so a dropped connection or a closed laptop loses nothing. Click the <code>localhost</code> address a server there prints and it opens in your browser here.</p></div>
 <div class="card"><span class="glyph" aria-hidden="true">✦</span><h3>Any model</h3><p>Ollama and any OpenAI-compatible endpoint, Anthropic, and Amazon Bedrock. Switch with <code>/model</code>; keys are kept in the system's keychain.</p></div>
 </div>
@@ -97,6 +97,16 @@ description: A persistent terminal with tabs, mouse support and a built-in AI ag
 
 <div class="feature flip">
 <div class="feature-text">
+<span class="eyebrow">Tabs down the side</span>
+<h3>A list that says what each tab is doing</h3>
+<p>If you choose, the tabs are a list down the side, with room under each name for what its agent is asking or running. It folds to a few columns with a click, and until you turn it on, the tab bar is as it always was.</p>
+<p><a class="more" href="{{root}}docs/tabs-and-panes.html#tabs-at-the-side">Tabs in a list down the side →</a></p>
+</div>
+{{shot sidetabs | A terminal window running Astrum with the tabs listed down the left side: tab 1, inventory, whose agent is asking to edit a file; tab 2, npm, whose agent is running a build; and tab 3, notes, which is finished. The rest of the window shows a failed test run and the agent panel asking to make the fix | The tabs in a list down the side}}
+</div>
+
+<div class="feature">
+<div class="feature-text">
 <span class="eyebrow">Other machines</span>
 <h3>A tab on a server, kept there</h3>
 <p>Open a tab on another machine over your own <code>ssh</code>. Its shells are kept on that machine, so a dropped connection, a closed laptop or a restart here loses nothing: the tab picks up where it was. The agent works there with all its tools.</p>
@@ -105,7 +115,7 @@ description: A persistent terminal with tabs, mouse support and a built-in AI ag
 {{shot remote | Two tabs, the second named build-box: a shell on another machine showing a service's status and its log, and a status bar that says the shell is ada@build-box | A tab on another machine: the tab bar and the status bar say where it is}}
 </div>
 
-<div class="feature">
+<div class="feature flip">
 <div class="feature-text">
 <span class="eyebrow">Themes</span>
 <h3>Your colors, or one of {{themes-count}}</h3>

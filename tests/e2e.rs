@@ -233,6 +233,15 @@ impl Client {
         grid.into_iter().map(|row| row.into_iter().collect::<String>().trim_end().to_string()).collect()
     }
 
+    /// How the cell at a place is drawn: its text color, and what else
+    /// it has (bold, faint and so on).
+    fn look(&self, col: usize, row: usize) -> (String, Flags) {
+        use alacritty_terminal::index::{Column, Line};
+        let s = self.screen.lock().unwrap();
+        let cell = &s.term.grid()[Line(row as i32)][Column(col)];
+        (format!("{:?}", cell.fg), cell.flags)
+    }
+
     fn text(&self) -> String {
         self.lines().join("\n")
     }
@@ -396,6 +405,652 @@ fn shell_tabs_mouse_and_detach() {
     c.close_every_shell();
     assert!(c.raw().contains("session ended"));
     assert!(sb.run(&["ls"]).contains("No sessions"));
+}
+
+/// Is a process with this number still there?
+fn alive(pid: &str) -> bool {
+    std::process::Command::new("ps").args(["-p", pid.trim()]).output().map(|o| o.status.success()).unwrap_or(false)
+}
+
+/// Where the `✕` of the tab at a place in the bar (counting from one) is.
+fn close_button(c: &Client, tab: usize) -> usize {
+    let row = &c.lines()[0];
+    row.char_indices().filter(|(_, ch)| *ch == '✕').nth(tab - 1).map(|(byte, _)| row[..byte].chars().count()).expect("a close button")
+}
+
+#[test]
+fn a_command_that_ends_in_a_tab_closed_by_hand_and_still_kept_is_in_the_history() {
+    let sb = Sandbox::new();
+    let history = sb.root.join("home/.local/share/astrum/history/commands.jsonl");
+    let c = sb.attach("main", 110, 24);
+    c.wait_for("ready$");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"sleep 1; echo slept-$((1+1))\r");
+    c.wait_until("it running", |c| c.text().contains("sleep 1"));
+    c.click(close_button(&c, 2), 0);
+    c.wait_until("one tab", |c| !c.lines()[0].contains(" 2 "));
+    c.wait_for("undo");
+    // It ends where nobody sees it: run all the same, and written down.
+    c.wait_until("the command written down", |_| std::fs::read_to_string(&history).unwrap_or_default().contains("sleep 1; echo slept-"));
+}
+
+#[test]
+fn a_tab_or_pane_closed_by_hand_is_kept_a_while_and_brought_back() {
+    let sb = Sandbox::new();
+    let c = sb.attach("main", 110, 24);
+    c.wait_for("ready$");
+    c.send(b"echo first-$((1+1))\r");
+    c.wait_for("first-2");
+
+    // A second tab, with a program in it that is waiting for a line.
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"echo second-$((1+1)); cat\r");
+    c.wait_for("second-2");
+
+    // Its ✕: the tab is gone, and the status bar offers it back.
+    c.click(close_button(&c, 2), 0);
+    c.wait_until("one tab", |c| !c.lines()[0].contains(" 2 "));
+    c.wait_for("first-2");
+    c.wait_for("undo");
+    assert!(c.lines()[23].contains("closed tab"), "{:?}", c.lines()[23]);
+    assert!(sb.run(&["ls"]).contains("1 tab"), "it is not a tab of the session meanwhile");
+
+    // A click on "undo": it is back in its place, in front, and what ran
+    // in it is still running.
+    c.click(c.find_on_row(23, "undo").unwrap() + 1, 23);
+    c.wait_until("the tab again", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("second-2");
+    c.send(b"still-here\r");
+    c.wait_until("the program it ran answering", |c| c.text().matches("still-here").count() >= 2);
+    assert!(!c.lines()[23].contains("undo"), "nothing more to bring back: {:?}", c.lines()[23]);
+    c.send(b"\x04");
+    c.wait_for("ready$");
+
+    // A pane, closed with the key and brought back with the key: it goes
+    // back into its tab.
+    c.send(CTRL_B);
+    c.send(b"|");
+    c.wait_until("two panes", |c| c.text().contains("│"));
+    c.wait_until("a prompt in the new pane", |c| c.text().matches("ready$").count() >= 2);
+    c.send(b"echo pane-$((2+2)); cat\r");
+    c.wait_for("pane-4");
+    c.send(CTRL_B);
+    c.send(b"x");
+    c.wait_until("one pane", |c| !c.text().contains("pane-4"));
+    assert!(c.lines()[23].contains("closed pane"), "{:?}", c.lines()[23]);
+    c.send(CTRL_B);
+    c.send(b"u");
+    c.wait_for("pane-4");
+    c.send(b"pane-alive\r");
+    c.wait_until("the pane's program answering", |c| c.text().matches("pane-alive").count() >= 2);
+
+    // The menu says so only while there is something to bring back.
+    c.send(CTRL_B);
+    c.send(b" ");
+    c.wait_for("New tab on another machine");
+    assert!(!c.text().contains("Bring back what was closed"), "{}", c.text());
+    c.send(b"\x1b");
+}
+
+#[test]
+fn what_was_closed_is_ended_when_its_time_is_up_or_at_once_if_so_set() {
+    let sb = Sandbox::new();
+    sb.write_config("undo_close_secs = 1\n");
+    let c = sb.attach("main", 110, 24);
+    c.wait_for("ready$");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"echo $$ > ~/shell.pid; echo wrote-$((3+3))\r");
+    c.wait_for("wrote-6");
+    let pid = std::fs::read_to_string(sb.root.join("home").join("shell.pid")).unwrap();
+    c.click(close_button(&c, 2), 0);
+    c.wait_for("undo");
+    assert!(alive(&pid), "kept: its shell is still running");
+    // A second later it is let go of: nothing to bring back, and the shell has ended.
+    c.wait_until("the offer gone", |c| !c.lines()[23].contains("undo"));
+    c.wait_until("its shell ended", |_| !alive(&pid));
+
+    // With 0, a tab closed is closed, as it always was.
+    sb.write_config("undo_close_secs = 0\n");
+    c.wait_for("Settings reloaded");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"echo $$ > ~/shell.pid; echo wrote-$((4+4))\r");
+    c.wait_for("wrote-8");
+    let pid = std::fs::read_to_string(sb.root.join("home").join("shell.pid")).unwrap();
+    c.click(close_button(&c, 2), 0);
+    c.wait_until("one tab", |c| !c.lines()[0].contains(" 2 "));
+    c.wait_until("its shell ended", |_| !alive(&pid));
+    assert!(!c.lines()[23].contains("undo"), "{:?}", c.lines()[23]);
+}
+
+#[test]
+fn commands_are_kept_from_session_to_session_and_typed_again_from_the_list() {
+    let sb = Sandbox::new();
+    let mut c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    c.send(b"echo kept-$((40+2))\r");
+    c.wait_for("kept-42");
+    c.send(b"ls /no/such/place-$((1+1))\r");
+    c.wait_for("place-2");
+    // A line with a space in front is not one to remember; a key in a line is taken out.
+    c.send(b" echo aside-$((5+5))\r");
+    c.wait_for("aside-10");
+    c.send(b"export DEPLOY_TOKEN=abcd1234efgh5678ijkl; echo exported-$((3+3))\r");
+    c.wait_for("exported-6");
+    c.wait_for("ready$");
+
+    let listed = sb.run(&["history"]);
+    assert!(listed.contains("echo kept-$((40+2))") && listed.contains("ls /no/such/place") && listed.contains("exit "), "{listed}");
+    assert!(!listed.contains("aside"), "typed with a space in front: {listed}");
+    assert!(listed.contains("export DEPLOY_TOKEN=") && !listed.contains("abcd1234efgh5678ijkl"), "{listed}");
+    assert!(sb.run(&["history", "KEPT"]).contains("kept-") && !sb.run(&["history", "KEPT"]).contains("place"));
+    // Only its owner reads it.
+    use std::os::unix::fs::PermissionsExt;
+    let file = sb.root.join("home/.local/share/astrum/history/commands.jsonl");
+    assert_eq!(std::fs::metadata(&file).unwrap().permissions().mode() & 0o777, 0o600);
+    // Stop the session: what was run is still known to the next one.
+    sb.run(&["kill", "-s", "main", "--forget"]);
+    c.wait_exit();
+
+    let c = sb.attach("other", 110, 30);
+    c.wait_for("ready$");
+    // The menu, with the mouse: the list, the newest first.
+    c.send(CTRL_B);
+    c.send(b" ");
+    c.wait_for("History of commands");
+    let (col, row) = c.position_of("History of commands").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("without running it");
+    assert!(c.text().contains("echo kept-$((40+2))") && c.text().contains("exit "), "{}", c.text());
+    // Typing narrows it; Enter types the command at the prompt, and does not run it.
+    c.send(b"kept");
+    c.wait_until("the list narrowed", |c| !c.text().contains("/no/such/place"));
+    c.send(b"\r");
+    c.wait_until("the command at the prompt", |c| c.lines().iter().any(|l| l.contains("ready$ echo kept-$((40+2))")));
+    assert!(!c.text().contains("kept-42"), "it was not run: {}", c.text());
+    c.send(b"\r");
+    c.wait_for("kept-42");
+
+    // `astrum history --forget` deletes it; with `history = false` nothing more is kept.
+    assert!(sb.run(&["history", "--forget"]).contains("deleted"));
+    assert!(sb.run(&["history"]).contains("No commands are kept yet"));
+    sb.write_config("history = false\n");
+    c.wait_for("Settings reloaded");
+    c.send(b"echo unkept-$((6+1))\r");
+    c.wait_for("unkept-7");
+    c.wait_for("ready$");
+    assert!(sb.run(&["history"]).contains("No commands are kept yet"));
+    c.send(CTRL_B);
+    c.send(b"H");
+    c.wait_for("No history of commands is kept");
+}
+
+#[test]
+fn the_agent_searches_the_history_of_commands_without_asking() {
+    let (sb, bodies) = agent_sandbox("ask");
+    let c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    c.send(b"echo deploy-$((7+7)) production\r");
+    c.wait_for("deploy-14");
+    c.send(b"echo other-$((1+2))\r");
+    c.wait_for("other-3");
+    c.wait_for("ready$");
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    ask_for_tool(&c, "search_history", serde_json::json!({"query": "deploy production"}));
+    c.wait_for("Verdict: the tool answered.");
+    assert!(c.text().contains("Searched the history of commands") && !c.text().contains("Run this command?"), "{}", c.text());
+    let found = tool_result_in(&bodies.lock().unwrap()[1]);
+    assert!(found.starts_with("1 command, the newest first") && found.contains("echo deploy-$((7+7)) production") && !found.contains("other-"), "{found}");
+}
+
+#[test]
+fn a_saved_page_keeps_its_colors_past_an_empty_last_line_and_no_secret_names_the_file() {
+    let sb = Sandbox::new();
+    let home = sb.root.join("home");
+    let c = sb.attach("main", 120, 30);
+    c.wait_for("ready$");
+    // What it prints ends in an empty line, as much does; and the line begins with a secret.
+    c.send(b"API_TOKEN=abcd1234efgh5678ijkl printf '\\033[1;32mgreen-%d\\033[0m done\\n\\n' $((1+1))\r");
+    c.wait_for("green-2 done");
+    c.wait_until("the prompt again", |c| c.text().matches("ready$").count() >= 2);
+    let (col, row) = c.position_of("green-2").unwrap();
+    c.right_click(col + 2, row);
+    c.wait_for("Save this command and its output");
+    let (x, y) = c.position_of("Save this command and its output").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Save it as a web page");
+    let (x, y) = c.position_of("Save it as a web page").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Saved to ~/astrum-");
+    // (The note that says where; the line itself is still there as it was typed.)
+    let note = c.text().split("Saved to").nth(1).unwrap().lines().next().unwrap().to_string();
+    assert!(note.contains("~/astrum-api-token") && !note.contains("abcd1234"), "{note}");
+    let pages: Vec<std::path::PathBuf> = std::fs::read_dir(&home).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "html")).collect();
+    assert_eq!(pages.len(), 1, "{pages:?}");
+    let name = pages[0].file_name().unwrap().to_string_lossy().into_owned();
+    assert!(name.starts_with("astrum-api-token") && !name.contains("abcd1234"), "{name}");
+    let html = std::fs::read_to_string(&pages[0]).unwrap();
+    assert!(html.contains("font-weight:700;\">green-2</span> done") && !html.contains("abcd1234efgh5678ijkl"), "{html}");
+    assert!(clipboard(&c).iter().all(|t| !t.contains("abcd1234")), "{:?}", clipboard(&c));
+}
+
+#[test]
+fn a_command_and_what_it_printed_is_saved_to_a_file_or_put_to_the_agent() {
+    let (sb, bodies) = agent_sandbox("ask");
+    let home = sb.root.join("home");
+    let c = sb.attach("main", 120, 30);
+    c.wait_for("ready$");
+    c.send(b"printf '\\033[1;31mfailed-%d\\033[0m plain\\n' $((3+4)); echo DEPLOY_TOKEN=abcd1234efgh5678ijkl\r");
+    c.wait_for("failed-7 plain");
+    c.wait_until("the prompt again", |c| c.text().matches("ready$").count() >= 2);
+    let (col, row) = c.position_of("failed-7").unwrap();
+
+    // Right-click on what it printed → saved as a web page, in the home
+    // folder where there is no Downloads: the colors kept, the secret not.
+    c.right_click(col + 2, row);
+    c.wait_for("Save this command and its output");
+    let (x, y) = c.position_of("Save this command and its output").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Save it as a web page");
+    let (x, y) = c.position_of("Save it as a web page").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Saved to ~/astrum-printf");
+    let saved = |dir: &std::path::Path, ext: &str| std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e == ext) && p.file_name().unwrap().to_string_lossy().starts_with("astrum-printf"));
+    let page = saved(&home, "html").expect("a web page in the home folder");
+    let html = std::fs::read_to_string(&page).unwrap();
+    assert!(html.contains("font-weight:700;\">failed-7</span> plain") && html.contains("color:"), "{html}");
+    assert!(html.contains("ready$ printf") && html.contains("DEPLOY_TOKEN=") && !html.contains("abcd1234efgh5678ijkl"), "{html}");
+    assert!(clipboard(&c).iter().any(|t| *t == page.to_string_lossy()), "its path is copied: {:?}", clipboard(&c));
+
+    // As text, into Downloads now that there is one.
+    std::fs::create_dir_all(home.join("Downloads")).unwrap();
+    c.right_click(col + 2, row);
+    c.wait_for("Save this command and its output");
+    let (x, y) = c.position_of("Save this command and its output").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Save it as text");
+    let (x, y) = c.position_of("Save it as text").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Saved to ~/Downloads/astrum-printf");
+    let text = std::fs::read_to_string(saved(&home.join("Downloads"), "txt").expect("a text file in Downloads")).unwrap();
+    assert!(text.starts_with("ready$ printf") && text.contains("\nfailed-7 plain\n") && !text.contains("abcd1234efgh5678ijkl"), "{text}");
+
+    // Ask the agent about this command: it is attached above the prompt,
+    // and goes with the question.
+    c.right_click(col + 2, row);
+    c.wait_for("Ask the agent about this command");
+    let (x, y) = c.position_of("Ask the agent about this command").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("AGENT");
+    c.wait_for("and what it printed (2 lines)");
+    // The ✕ takes it off again; so does Backspace with nothing typed.
+    let (x, y) = c.position_of("and what it printed (2 lines)").unwrap();
+    let close = c.lines()[y].chars().skip(x).position(|ch| ch == '✕').unwrap() + x;
+    c.click(close, y);
+    c.wait_until("it taken off", |c| !c.text().contains("and what it printed (2 lines)"));
+    assert_eq!(bodies.lock().unwrap().len(), 0, "nothing was sent");
+
+    // A selection, by the same road.
+    c.send(CTRL_SPACE);
+    c.wait_for("SHELL");
+    let (col, row) = c.position_of("failed-7").unwrap();
+    c.drag((col, row), (col + 13, row));
+    c.right_click(col + 2, row);
+    c.wait_for("Ask the agent about the selection");
+    let (x, y) = c.position_of("Ask the agent about the selection").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("1 line selected in the terminal");
+    c.send(b"\x7f");
+    c.wait_until("it taken off", |c| !c.text().contains("1 line selected in the terminal"));
+
+    c.send(CTRL_SPACE);
+    c.wait_for("SHELL");
+    let (col, row) = c.position_of("failed-7").unwrap();
+    c.right_click(col + 2, row);
+    c.wait_for("Ask the agent about this command");
+    let (x, y) = c.position_of("Ask the agent about this command").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("and what it printed (2 lines)");
+    c.send(b"what went wrong here\r");
+    c.wait_until("the question sent", |_| !bodies.lock().unwrap().is_empty());
+    let sent = messages_of(&bodies.lock().unwrap()[0]).last().and_then(|m| m["content"].as_str().map(str::to_string)).unwrap_or_default();
+    assert!(sent.contains("what went wrong here") && sent.contains("<attached from=\"the user's terminal\"") && sent.contains("failed-7 plain"), "{sent}");
+    assert!(!sent.contains("abcd1234efgh5678ijkl"), "the secret is not sent: {sent}");
+    // The panel shows the question and what went with it, not all of the text again.
+    c.wait_until("the question in the panel", |c| c.text().contains("what went wrong here") && c.text().contains("❏"));
+}
+
+#[test]
+fn anything_is_found_in_one_list_and_done_from_it() {
+    let sb = Sandbox::new();
+    let c = sb.attach("main", 110, 34);
+    c.wait_for("ready$");
+    c.send(b"echo first-$((1+1))\r");
+    c.wait_for("first-2");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+
+    // From the menu, with the mouse: what the keys do is in it, with the keys.
+    c.send(CTRL_B);
+    c.send(b" ");
+    c.wait_for("Find anything");
+    let (col, row) = c.position_of("Find anything").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("Type what you are after");
+    assert!(c.text().contains("New tab") && c.text().contains("^B c"), "{}", c.text());
+    // Words in any order narrow it; a click on a row does it.
+    c.send(b"right split");
+    c.wait_until("the list narrowed", |c| c.text().contains("Split right") && !c.text().contains("New tab"));
+    let (col, row) = c.position_of("Split right").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("a divider down the middle", |c| !c.text().contains("Find anything") && c.lines()[10].contains('│'));
+
+    // A tab is gone to.
+    c.send(CTRL_B);
+    c.send(b"P");
+    c.wait_for("Type what you are after");
+    c.send(b"go to tab 1");
+    c.wait_until("the tab in the list", |c| c.text().contains("Go to tab 1:"));
+    c.send(b"\r");
+    c.wait_for("first-2");
+
+    // A setting opens the settings, at its row; a theme is put on.
+    c.send(CTRL_B);
+    c.send(b"P");
+    c.wait_for("Type what you are after");
+    c.send(b"history keep");
+    c.wait_until("the setting in the list", |c| c.text().contains("Setting: Keep a history of commands"));
+    c.send(b"\r");
+    c.wait_until("the settings", |c| c.text().contains("╭ Settings") && c.text().contains("A stopped session comes back with"));
+    c.send(b"\x1b");
+    c.wait_until("the settings closed", |c| !c.text().contains("╭ Settings"));
+    c.send(CTRL_B);
+    c.send(b"P");
+    c.wait_for("Type what you are after");
+    c.send(b"theme: dracula");
+    c.wait_until("the theme in the list", |c| c.text().contains("Theme: Dracula"));
+    c.send(b"\r");
+    c.wait_until("the list closed", |c| !c.text().contains("Type what you are after"));
+    assert!(std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("theme = \"dracula\""));
+}
+
+#[test]
+fn the_tabs_can_be_a_list_down_the_side_that_folds() {
+    let sb = Sandbox::new();
+    let mut c = sb.attach("main", 120, 36);
+    c.wait_for("ready$");
+    c.send(b"echo size-$(tput cols)x$(tput lines)\r");
+    c.wait_for("size-120x34");
+    assert!(c.lines()[0].starts_with(" ✦  1 "), "the tab bar, as it always was: {:?}", c.lines()[0]);
+
+    // Settings → Tabs are shown: in a list down the side.
+    c.send(CTRL_B);
+    c.send(b".");
+    c.wait_for("Tabs are shown");
+    assert!(c.text().contains("in a bar along the top"));
+    let (col, row) = c.position_of("Tabs are shown").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("in a list down the side");
+    c.send(b"\x1b");
+    c.wait_until("the list at the left", |c| c.lines()[0].starts_with(" ✦ main ▾") && c.lines()[1].starts_with(" 1 "));
+    assert!(std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("tabs = \"side\""));
+    // The shell has the row the bar had, and the columns the list leaves it.
+    c.send(b"clear; echo size-$(tput cols)x$(tput lines)\r");
+    c.wait_for("size-96x35");
+    // The mouse still lands in the cell it is over: what is dragged across is what is copied.
+    let (col, row) = c.lines().iter().enumerate().find_map(|(row, l)| l.find("│size-96x35").map(|byte| (l[..byte].chars().count() + 1, row))).unwrap();
+    c.drag((col, row), (col + 9, row));
+    c.wait_until("the text copied", |c| on_clipboard(c, "size-96x35"));
+
+    // Its "+" opens a tab; a click on a row goes to it; under each name, what the tab is doing.
+    let (col, row) = c.position_of("+ new tab").unwrap();
+    c.click(col + 1, row);
+    c.wait_until("a second tab in the list", |c| c.lines().iter().any(|l| l.starts_with(" 2 ")));
+    c.wait_for("ready$");
+    c.send(b"cd /tmp\r");
+    c.wait_until("the shell there", |c| c.lines()[35].contains("/tmp"));
+    c.send(b"echo there-$((1+1)); sleep 30\r");
+    c.wait_for("there-2");
+    c.click(4, 1);
+    c.wait_for("size-96x35");
+    // (The tab is named after what runs in it; under the name, where.)
+    c.wait_until("what the other tab is doing", |c| {
+        let rows = c.lines();
+        rows.iter().position(|l| l.starts_with(" 2 ") && l.contains("echo")).is_some_and(|at| rows[at + 1].trim_start().starts_with("/tmp"))
+    });
+
+    // « folds it to a few columns: numbers and marks. The shell is wider for it.
+    let fold = c.find_on_row(0, "«").expect("the fold button");
+    c.click(fold, 0);
+    c.wait_until("the list folded", |c| c.lines()[0].starts_with(" » ") && c.lines()[1].starts_with(" 1 ") && !c.lines()[1].contains("✕"));
+    c.send(b"clear; echo size-$(tput cols)x$(tput lines)\r");
+    c.wait_for("size-115x35");
+    assert!(std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("tabs_folded = true"));
+    // A click on a number goes to that tab; » opens the list out again.
+    c.click(1, 2);
+    c.wait_for("there-2");
+    c.click(2, 0);
+    c.wait_until("the list opened out", |c| c.lines()[0].starts_with(" ✦ main ▾"));
+
+    // Its ✕ closes a tab, which can be brought back as from the bar.
+    let row = c.lines().iter().position(|l| l.starts_with(" 2 ")).unwrap();
+    let close = c.find_on_row(row, "✕").unwrap();
+    c.click(close, row);
+    c.wait_until("one tab", |c| !c.lines().iter().any(|l| l.starts_with(" 2 ")));
+    c.wait_for("undo");
+
+    // A window too narrow for a list has the bar along the top again.
+    c.resize(64, 30);
+    c.wait_until("the tab bar", |c| c.lines()[0].starts_with(" ✦  1 "));
+    c.resize(120, 36);
+    c.wait_until("the list again", |c| c.lines()[0].starts_with(" ✦ main ▾"));
+}
+
+#[test]
+fn the_list_at_the_side_says_what_a_tabs_agent_asks_and_runs() {
+    let (port, _bodies) = mock_model();
+    let sb = Sandbox::new();
+    sb.write_config(&format!(
+        "tabs = \"side\"\n\n[agent]\nprovider = \"mock\"\nmodel = \"mock-model\"\nautonomy = \"ask\"\n\n[providers.mock]\nkind = \"openai\"\nbase_url = \"http://127.0.0.1:{port}/v1\"\n"
+    ));
+    let c = sb.attach("main", 120, 30);
+    c.wait_for("ready$");
+    // The line under the first tab's name, as far as the list's own edge.
+    let under = |c: &Client| -> String {
+        let rows = c.lines();
+        let at = rows.iter().position(|l| l.starts_with(" 1 ")).expect("the first tab in the list");
+        rows[at + 1].split('│').next().unwrap_or("").trim().to_string()
+    };
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+
+    // A command it asks to run: the command itself, not "Run this command?".
+    ask_for_tool(&c, "run_command", serde_json::json!({"command": "printf asked-%d 7"}));
+    c.wait_for("Run this command?");
+    c.wait_until("the command under the tab's name", |c| under(c).starts_with("printf asked-%d"));
+    assert!(c.lines().iter().any(|l| l.starts_with(" 1 ? ")), "and the mark that it asks: {}", c.text());
+    c.send(b"y");
+    c.wait_until("the answer taken", |c| !c.text().contains("Run this command?") && c.text().contains("Ask anything"));
+
+    // A file it asks to make: what is asked, with the end of the path, which is its name.
+    ask_for_tool(&c, "write_file", serde_json::json!({"path": "a-folder-with-a-long-name/of-notes/fresh.txt", "content": "hello\n"}));
+    c.wait_for("Create ");
+    c.wait_until("the file under the tab's name", |c| under(c).starts_with("Create …") && under(c).ends_with("fresh.txt?"));
+    c.send(b"n");
+}
+
+#[test]
+fn the_panes_the_keyboard_is_not_in_are_dimmed_only_if_asked() {
+    let sb = Sandbox::new();
+    let c = sb.attach("main", 120, 36);
+    c.wait_for("ready$");
+    c.send(CTRL_B);
+    c.send(b"|");
+    c.wait_until("two panes", |c| c.text().matches("ready$").count() >= 2);
+    let prompts = |c: &Client| -> Vec<(usize, usize)> {
+        let row = c.lines().iter().position(|l| l.matches("ready$").count() == 2).expect("both prompts on a row");
+        let line = c.lines()[row].clone();
+        line.match_indices("ready$").map(|(byte, _)| (line[..byte].chars().count(), row)).collect()
+    };
+    let faint = |c: &Client, at: (usize, usize)| c.look(at.0, at.1).1.contains(Flags::DIM);
+    let at = prompts(&c);
+    // Not unless it is asked for: both as they always were.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!faint(&c, at[0]) && !faint(&c, at[1]), "nothing is dimmed by default");
+
+    // Settings → Dim the panes the keyboard is not in.
+    c.send(CTRL_B);
+    c.send(b".");
+    c.wait_for("Dim the panes the keyboard is not in");
+    let (col, row) = c.position_of("Dim the panes the keyboard is not in").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("it turned on", |c| c.lines().iter().any(|l| l.contains("Dim the panes") && l.trim_end().trim_end_matches('│').trim_end().ends_with("on")));
+    c.send(b"\x1b");
+    // The keyboard is in the right pane (the new one): the left is faint.
+    c.wait_until("the left pane faint", |c| !c.text().contains("╭ Settings") && faint(c, at[0]) && !faint(c, at[1]));
+    assert!(std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("dim_panes = true"));
+    // A click in the left pane: now the right one is.
+    c.click(at[0].0 + 10, at[0].1 + 3);
+    c.wait_until("the right pane faint", |c| !faint(c, at[0]) && faint(c, at[1]));
+
+    // With a theme that colors what programs print, the colors themselves go fainter.
+    sb.write_config("theme = \"astrum\"\n");
+    c.wait_for("Settings reloaded");
+    c.wait_until("the right pane in fainter colors", |c| c.look(at[0].0, at[0].1).0 != c.look(at[1].0, at[1].1).0 && !faint(c, at[1]));
+}
+
+#[test]
+fn a_tab_is_given_a_color_that_is_kept_with_the_session() {
+    let sb = Sandbox::new();
+    let mut c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    assert!(c.lines()[0].starts_with(" ✦  1 "), "{:?}", c.lines()[0]);
+    let tab = c.find_on_row(0, " 1 ").unwrap() + 1;
+    c.right_click(tab, 0);
+    c.wait_for("Color…");
+    let (col, row) = c.position_of("Color…").unwrap();
+    c.click(col + 1, row);
+    c.wait_for("The theme's second color");
+    assert!(!c.text().contains("No color"), "it has none to take away yet");
+    let (col, row) = c.position_of("Red").unwrap();
+    c.click(col + 1, row);
+    // A bar of that color where the space before the number was: nothing else moves.
+    c.wait_until("the bar", |c| c.lines()[0].starts_with(" ✦ ▎1 "));
+    let bar = c.find_on_row(0, "▎").unwrap();
+    // (Red, as the terminal's own palette has it: its color 1.)
+    assert_eq!(c.look(bar, 0).0, "Indexed(1)");
+
+    // Stopped and started again: it has its color still.
+    c.send(b"echo before-$((2+2))\r");
+    c.wait_for("before-4");
+    assert!(sb.run(&["kill", "-s", "main"]).contains("Stopped"));
+    c.wait_exit();
+    let c = sb.attach("main", 110, 30);
+    c.wait_until("the tab back with its color", |c| c.lines()[0].starts_with(" ✦ ▎1 "));
+
+    // And it can be taken away.
+    c.right_click(c.find_on_row(0, "▎1").unwrap() + 1, 0);
+    c.wait_for("Color…");
+    let (col, row) = c.position_of("Color…").unwrap();
+    c.click(col + 1, row);
+    c.wait_for("No color");
+    assert!(c.lines().iter().any(|l| l.contains("Red") && l.contains("✓")), "the one it has is marked: {}", c.text());
+    let (col, row) = c.position_of("No color").unwrap();
+    c.click(col + 1, row);
+    c.wait_until("the bar gone", |c| c.lines()[0].starts_with(" ✦  1 "));
+}
+
+#[test]
+fn the_skill_for_other_agents_is_printed_and_written_where_asked() {
+    let sb = Sandbox::new();
+    let printed = sb.run(&["skill"]);
+    assert!(printed.starts_with("---\nname: astrum\ndescription: ") && printed.contains("astrum run --split right") && printed.contains("$ASTRUM_PANE"), "{printed}");
+    let dir = sb.root.join("home/skills");
+    let said = sb.run(&["skill", "--install", &dir.to_string_lossy()]);
+    assert!(said.contains("Wrote") && said.contains("astrum/SKILL.md"), "{said}");
+    assert_eq!(std::fs::read_to_string(dir.join("astrum/SKILL.md")).unwrap(), printed);
+
+    // What it teaches is so: a pane opened from inside one, read, typed into, and told of.
+    let c = sb.attach("main", 110, 30);
+    c.wait_for("ready$");
+    // (`astrum` by its name, as the skill has it: the one being tested, and
+    // not one that may be installed on this machine, or none at all.)
+    let built = std::path::Path::new(BIN).parent().expect("the folder of the binary").to_string_lossy().into_owned();
+    c.send(format!("PATH='{built}':$PATH; clear; echo path-$((1+1))\r").as_bytes());
+    c.wait_for("path-2");
+    c.send(b"echo in-$ASTRUM-pane-$ASTRUM_PANE; id=$(astrum run --split right -- sh -c 'echo beside-$((5+5)); read line; echo got-$line; sleep 30')\r");
+    c.wait_for("beside-10");
+    c.send(b"astrum send --pane $id --enter typed-$((6+6)); sleep 0.5; astrum capture --pane $id | grep got\r");
+    c.wait_until("what the other pane shows, read back", |c| c.text().matches("got-typed-12").count() >= 2);
+    assert!(c.text().contains("in-1-pane-"), "{}", c.text());
+    c.send(b"astrum list\r");
+    c.wait_until("both panes listed", |c| c.text().contains("  pane 1 ") && c.text().contains("  pane 2 "));
+}
+
+#[test]
+fn the_panel_under_the_shell_is_resized_by_its_edge_wherever_it_was_asked_for() {
+    let sb = Sandbox::new();
+    // Asked for at the side, with the tabs in a list there too: in a window
+    // of 96 columns the list leaves no room for the two, and it is under the shell.
+    sb.write_config("agent_panel = \"side\"\ntabs = \"side\"\n");
+    let c = sb.attach("main", 96, 40);
+    c.wait_for("ready$");
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    let edge = |c: &Client| c.lines().iter().position(|l| l.contains("Astrum agent")).unwrap();
+    let before = edge(&c);
+    assert!(c.lines()[before].contains("──"), "under the shell: {}", c.text());
+    // Dragged up by its top edge: it grows.
+    c.drag((40, before), (40, before - 8));
+    c.wait_until("the panel to grow", |c| edge(c) + 6 <= before);
+}
+
+#[test]
+fn a_menu_too_long_for_the_window_can_be_gone_through_with_the_mouse() {
+    let sb = Sandbox::new();
+    // An ordinary terminal: 80 by 24, with two tabs and a split.
+    let c = sb.attach("main", 80, 24);
+    c.wait_for("ready$");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.send(CTRL_B);
+    c.send(b"|");
+    c.wait_until("two panes", |c| c.text().matches("ready$").count() >= 2);
+    let (col, row) = c.position_of("≡ menu").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("New tab on another machine");
+    // Its first entries are there; its last are a click away, and can be clicked.
+    assert!(c.text().contains("▼ more") && !c.text().contains("▲ more") && !c.text().contains("Detach (keep"), "{}", c.text());
+    let (col, row) = c.position_of("▼ more").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("the end of the menu", |c| c.text().contains("▲ more") && c.text().contains("Detach (keep") && c.text().contains("Help"));
+    let (col, row) = c.position_of("Help").unwrap();
+    c.click(col + 1, row);
+    c.wait_for("Astrum keys");
+    c.send(b"q");
+
+    // In a window with room for it all, there is nothing more to go to.
+    c.resize(110, 40);
+    c.wait_until("the larger window", |c| c.lines().len() == 40 && c.lines()[39].contains("≡ menu"));
+    let (col, row) = c.position_of("≡ menu").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("Detach (keep");
+    assert!(c.text().contains("New tab on another machine") && !c.text().contains("▼ more") && !c.text().contains("▲ more"), "{}", c.text());
 }
 
 #[test]
@@ -2914,7 +3569,13 @@ fn someone_new_is_shown_around_once() {
     c.send(CTRL_B);
     c.wait_for("PREFIX");
     c.send(b".");
-    c.wait_for("Show the walkthrough");
+    c.wait_for("Keep conversations");
+    // (The window is too short for every setting: the rest are a click on.)
+    while !c.text().contains("Show the walkthrough") {
+        let (col, row) = c.position_of("▼ more").expect("more settings below");
+        c.click(col + 1, row);
+        c.wait_until("further down the settings", |c| c.text().contains("▲ more"));
+    }
     let (col, row) = c.position_of("Show the walkthrough").unwrap();
     c.click(col + 2, row);
     c.wait_for("Welcome to Astrum");
@@ -3245,6 +3906,8 @@ fn mock_model() -> (u16, Arc<Mutex<Vec<String>>>) {
                 let keyed = head.to_lowercase().contains("authorization: bearer test-key-in-the-store");
                 let chunk = if body.contains("TABLE-PLEASE") {
                     r#"{"choices":[{"index":0,"delta":{"role":"assistant","content":"Two to weigh:\n\n| Country | Why consider it | Main trade-off |\n|---|---|---:|\n| **Malaysia** | Affordable food, housing and private healthcare; English widely spoken in cities | Hot, humid climate |\n| Mexico | Good value | Safety varies |\n\nVerdict: tabled."},"finish_reason":null}]}"#.to_string()
+                } else if body.contains("CODE-PLEASE") {
+                    r#"{"choices":[{"index":0,"delta":{"role":"assistant","content":"Verdict: coded.\n\nA long line: one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two.\n\n```sh\ncargo build --release --locked --target x86_64-unknown-linux-musl --features alpha,beta,gamma,delta,epsilon,zeta\n```\nShort last line."},"finish_reason":null}]}"#.to_string()
                 } else if keyed {
                     r#"{"choices":[{"index":0,"delta":{"role":"assistant","content":"Verdict: the key arrived."},"finish_reason":null}]}"#.to_string()
                 } else if let Some(scripted) = &scripted {
@@ -3903,6 +4566,62 @@ fn typing_while_the_agent_works_steers_the_turn() {
     c.send(b"\x1b");
     c.wait_for("Stopped.");
     c.wait_until("the message to return to the prompt", |c| c.text().contains("never mind this") && !c.text().contains("sent at the next step"));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(requests(), 3, "a stopped turn sends nothing more");
+}
+
+#[test]
+fn what_is_attached_to_a_message_typed_while_the_agent_works_goes_with_it_unseen() {
+    let (sb, bodies) = agent_sandbox("auto");
+    let c = sb.attach("main", 120, 36);
+    c.wait_for("ready$");
+    c.send(b"printf 'out-%d\\n' $((3+4))\r");
+    c.wait_for("out-7");
+    c.wait_until("the prompt again", |c| c.text().matches("ready$").count() >= 2);
+    let requests = || bodies.lock().unwrap().len();
+    let attach = |c: &Client| {
+        let (col, row) = c.position_of("out-7").unwrap();
+        c.right_click(col + 2, row);
+        c.wait_for("Ask the agent about this command");
+        let (x, y) = c.position_of("Ask the agent about this command").unwrap();
+        c.click(x + 2, y);
+        c.wait_for("and what it printed (1 line)");
+    };
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+
+    // The agent is kept busy by a command of its own; meanwhile something is attached and asked about.
+    c.send(b"TOOLCALL run_command {\"command\":\"sleep 2; echo slept-%d 1\"}\r");
+    c.wait_until("the agent's command to be running", |c| requests() == 1 && c.text().contains("sleep 2"));
+    attach(&c);
+    c.send(b"what about this\r");
+    c.wait_for("sent at the next step");
+    // It waits as it will be shown: the question, and never the text sent with it.
+    assert!(c.text().contains("what about this") && !c.text().contains("<attached"), "{}", c.text());
+    c.wait_until("it to go with the command's result", |_| requests() == 2);
+    {
+        let sent = bodies.lock().unwrap();
+        assert!(sent[1].contains("The user added this while you were working") && sent[1].contains("what about this"), "{}", sent[1]);
+        assert!(sent[1].contains("<attached from=") && sent[1].contains("out-7"), "what was attached goes with it: {}", sent[1]);
+    }
+    c.wait_until("the turn over", |c| !c.text().contains("sent at the next step") && c.text().contains("Ask anything"));
+    assert!(c.text().contains("❏ `printf") && !c.text().contains("<attached"), "in the conversation it is named, not shown: {}", c.text());
+
+    // Taken back to change it, and then handed back when the agent is stopped: each time in its two parts.
+    c.send(b"TOOLCALL run_command {\"command\":\"sleep 5; echo slept-%d 2\"}\r");
+    c.wait_until("the agent's second command to be running", |c| requests() == 3 && c.text().contains("sleep 5"));
+    attach(&c);
+    c.send(b"second thought\r");
+    c.wait_for("sent at the next step");
+    c.send(b"\x7f");
+    c.wait_until("it back at the prompt", |c| !c.text().contains("sent at the next step") && c.text().contains("second thought") && c.text().contains("and what it printed (1 line)"));
+    assert!(!c.text().contains("<attached"), "{}", c.text());
+    c.send(b"\r");
+    c.wait_for("sent at the next step");
+    c.send(b"\x1b");
+    c.wait_for("Stopped.");
+    c.wait_until("it handed back", |c| !c.text().contains("sent at the next step") && c.text().contains("second thought") && c.text().contains("and what it printed (1 line)"));
+    assert!(!c.text().contains("<attached"), "{}", c.text());
     std::thread::sleep(Duration::from_millis(300));
     assert_eq!(requests(), 3, "a stopped turn sends nothing more");
 }
@@ -4677,6 +5396,60 @@ fn a_table_in_a_reply_is_drawn_as_a_table() {
     c.wait_for("Country: Malaysia");
     let screen = c.text();
     assert!(screen.contains("Main trade-off: Safety varies") && !screen.contains("┼"), "{screen}");
+}
+
+#[test]
+fn text_in_the_agents_panel_is_selected_and_copied_with_the_mouse() {
+    let (sb, _bodies) = agent_sandbox("safe");
+    let c = sb.attach("main", 100, 30);
+    c.wait_for("ready$");
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    c.send(b"TOOLCALL nothing CODE-PLEASE\r");
+    c.wait_for("Short last line.");
+    let long = "A long line: one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty twenty-one twenty-two.";
+    let code = "cargo build --release --locked --target x86_64-unknown-linux-musl --features alpha,beta,gamma,delta,epsilon,zeta";
+
+    // A drag over a line the panel folded: what is copied is the line, whole.
+    let (col, row) = c.position_of("A long line").unwrap();
+    let folded = c.lines()[row + 1].trim_end().chars().count();
+    assert!(c.lines()[row + 1].contains("twenty-two."), "the line is folded onto the next row: {}", c.text());
+    c.drag((col, row), (folded - 1, row + 1));
+    c.wait_until("the folded line on the clipboard, as one line", |c| on_clipboard(c, long));
+    c.wait_for("Copied");
+
+    // A double-click takes a word.
+    let (col, row) = c.position_of("Short last line.").unwrap();
+    c.click(col + 1, row);
+    c.click(col + 1, row);
+    c.wait_until("the word on the clipboard", |c| on_clipboard(c, "Short"));
+
+    // The menu of a block of code: the code as it was written, not as it
+    // is drawn (indented, and folded to fit).
+    let (col, row) = c.position_of("cargo build").unwrap();
+    c.right_click(col + 3, row);
+    c.wait_for("Copy this code");
+    assert!(c.text().contains("Copy this reply") && c.text().contains("Type it at the prompt"), "{}", c.text());
+    let (mc, mr) = c.position_of("Copy this code").unwrap();
+    c.click(mc + 2, mr);
+    c.wait_until("the code on the clipboard", |c| on_clipboard(c, code));
+
+    // Typed at the prompt, it is not run: the keyboard goes to the shell.
+    c.right_click(col + 3, row);
+    c.wait_for("Type it at the prompt");
+    let (mc, mr) = c.position_of("Type it at the prompt").unwrap();
+    c.click(mc + 2, mr);
+    c.wait_for("ready$ cargo build --release");
+    c.wait_for("SHELL");
+    assert!(!c.text().contains("command not found") && !c.text().contains("error:"), "it was not run: {}", c.text());
+    c.send(b"\x03");
+
+    // A click in the panel still brings the keyboard to it, and selects nothing.
+    let before = clipboard(&c).len();
+    let (col, row) = c.position_of("Verdict: coded.").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("AGENT");
+    assert_eq!(clipboard(&c).len(), before, "a click copies nothing");
 }
 
 #[test]
@@ -6680,6 +7453,195 @@ fn two_versions_that_cannot_talk_say_which_is_older() {
     c.wait_for("The Astrum there (9.0.0) is newer than this one");
     assert!(flowed(&c).contains("Update Astrum on this machine") && !c.text().contains("Yes, copy it there"), "{}", c.text());
     assert!(std::fs::read_to_string(far.installed()).unwrap().contains("9.0.0"), "it is left as it was");
+}
+
+#[test]
+fn on_a_machine_to_be_careful_on_the_agent_asks_first_autopilot_or_not() {
+    let (sb, bodies) = agent_sandbox("auto");
+    let far = FarBox::with_astrum(&sb);
+    let answers = |n: usize| {
+        let bodies = bodies.clone();
+        move |c: &Client| bodies.lock().unwrap().len() == 2 * n && c.text().contains("Ask anything")
+    };
+    let c = far.attach(&sb, 130, 40);
+    c.wait_for("ready$");
+    open_remote_tab(&c);
+    c.wait_for("far$");
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+
+    // On autopilot a command there is run with no question, as anywhere.
+    ask_for_tool(&c, "run_command", serde_json::json!({"command": "echo free-$((1+1))"}));
+    c.wait_until("the first answer", answers(1));
+    assert!(c.text().contains("free-2") && !c.text().contains("Run this command?"), "{}", c.text());
+    assert!(!c.lines()[39].contains("CAREFUL"));
+
+    // Right-click the tab → Be careful on this machine.
+    let tab = c.find_on_row(0, " 2 ").unwrap() + 1;
+    c.right_click(tab, 0);
+    c.wait_for("Be careful on this machine (farbox)");
+    let (col, row) = c.position_of("Be careful on this machine").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("the status bar to say so", |c| c.lines()[39].contains("CAREFUL"));
+    assert!(std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("careful = [\"farbox\"]"));
+    // Its tab has its number in red; the tab on this machine has not.
+    let number = c.find_on_row(0, " 2 ").unwrap() + 1;
+    assert_eq!(c.look(number, 0).0, "Indexed(1)", "the careful tab's number");
+    assert_ne!(c.look(c.find_on_row(0, " 1 ").unwrap() + 1, 0).0, "Indexed(1)");
+
+    // Now the same command is asked about, and there is no "don't ask again".
+    ask_for_tool(&c, "run_command", serde_json::json!({"command": "echo asked-$((2+2))"}));
+    c.wait_for("Run this command?");
+    assert!(c.text().contains("You asked to be careful on farbox") && !c.text().contains("don't ask again"), "{}", c.text());
+    assert!(!c.text().contains("asked-4"), "not run before the answer");
+    {
+        // The agent is told, too.
+        let sent = bodies.lock().unwrap();
+        assert!(sent.last().unwrap().contains("careful: the user has marked farbox"), "{}", sent.last().unwrap());
+    }
+    c.send(b"y");
+    c.wait_until("the second answer", answers(2));
+    assert!(c.text().contains("asked-4"));
+    // So is a change to a file.
+    ask_for_tool(&c, "write_file", serde_json::json!({"path": "made.txt", "content": "hello\n"}));
+    c.wait_for("Create ");
+    assert!(!far.dir.join("home/made.txt").exists() && !c.text().contains("don't ask again"), "{}", c.text());
+    c.send(b"y");
+    c.wait_until("the third answer", answers(3));
+    assert_eq!(std::fs::read_to_string(far.dir.join("home/made.txt")).unwrap(), "hello\n");
+
+    // A tab on this machine is as it was: autopilot, no question.
+    c.click(c.find_on_row(0, " 1 ").unwrap() + 1, 0);
+    c.wait_until("this machine's tab", |c| !c.lines()[39].contains("CAREFUL") && c.text().contains("ready$"));
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    ask_for_tool(&c, "run_command", serde_json::json!({"command": "echo here-$((3+3))"}));
+    c.wait_until("the fourth answer", |c| bodies.lock().unwrap().len() == 8 && c.text().contains("here-6"));
+    assert!(!c.text().contains("Run this command?"), "{}", c.text());
+
+    // The mark comes off the way it went on; one from the config file is the file's to take off.
+    c.click(c.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    c.wait_until("the far tab", |c| c.lines()[39].contains("CAREFUL"));
+    c.right_click(c.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    c.wait_for("Stop being careful on farbox");
+    let (col, row) = c.position_of("Stop being careful on farbox").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("the mark gone", |c| !c.lines()[39].contains("CAREFUL"));
+    // (And it stays gone: the settings are read again, and it is not back.)
+    assert!(!std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("farbox"));
+    let config = std::fs::read_to_string(sb.root.join("cfg/config.toml")).unwrap();
+    sb.write_config(&format!("{config}\n# read again\n"));
+    c.wait_for("Settings reloaded");
+    assert!(!c.lines()[39].contains("CAREFUL"), "{}", c.lines()[39]);
+    sb.write_config(&format!("careful = [\"far*\"]\n{config}"));
+    c.wait_until("careful again, by the file", |c| c.lines()[39].contains("CAREFUL"));
+    c.right_click(c.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    c.wait_for("Stop being careful on farbox");
+    let (col, row) = c.position_of("Stop being careful on farbox").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("marked in the config file");
+    assert!(c.text().contains("CAREFUL"), "still marked: {}", c.text());
+}
+
+#[test]
+fn a_pane_that_went_to_a_careful_machine_with_plain_ssh_is_careful_too() {
+    let (port, bodies) = mock_model();
+    let sb = Sandbox::new();
+    sb.write_config(&format!(
+        "careful = [\"prod-*\"]\n\n[agent]\nprovider = \"mock\"\nmodel = \"mock-model\"\nautonomy = \"auto\"\n\n[providers.mock]\nkind = \"openai\"\nbase_url = \"http://127.0.0.1:{port}/v1\"\n"
+    ));
+    let c = sb.attach("main", 120, 30);
+    c.wait_for("ready$");
+    assert!(!c.lines()[29].contains("CAREFUL"));
+    // (A stand-in for `ssh`: something that stays up and reads what is typed.)
+    c.send(b"ssh() { echo connected-to-$1; cat; }\r");
+    c.wait_until("the prompt again", |c| c.text().matches("ready$").count() >= 2);
+    c.send(b"ssh prod-9\r");
+    c.wait_for("connected-to-prod-9");
+    // Known from the command line alone: the status bar says so.
+    c.wait_until("the status bar to say so", |c| c.lines()[29].contains("CAREFUL"));
+
+    // On autopilot the agent would type into it unasked; here it asks.
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    ask_for_tool(&c, "send_input", serde_json::json!({"text": "typed-there", "key": "enter"}));
+    c.wait_for("You asked to be careful on prod-9");
+    // (Nothing typed there yet, and no way to stop being asked.)
+    let typed_there = |c: &Client| c.lines()[..12].iter().any(|l| l.contains("typed-there"));
+    assert!(!c.text().contains("don't ask again") && !typed_there(&c), "{}", c.text());
+    c.send(b"y");
+    c.wait_until("it typed, once allowed", |c| bodies.lock().unwrap().len() == 2 && typed_there(c));
+
+    // Back at this machine's prompt, nothing is careful any more.
+    c.send(CTRL_SPACE);
+    c.wait_for("SHELL");
+    c.send(b"\x04");
+    c.wait_until("the prompt of this machine", |c| !c.lines()[29].contains("CAREFUL"));
+}
+
+#[test]
+fn a_careful_mark_is_every_sessions_and_is_not_lost_by_another_saving_or_forgetting() {
+    let sb = Sandbox::new();
+    let far = FarBox::with_astrum(&sb);
+    let env = far.env();
+    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let state = || std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap_or_default();
+    // Two sessions, each with a tab on the other machine, before any mark is made.
+    let one = sb.attach_env("main", 120, 36, &env);
+    one.wait_for("ready$");
+    open_remote_tab(&one);
+    one.wait_for("far$");
+    let two = sb.attach_env("two", 120, 36, &env);
+    two.wait_for("ready$");
+    open_remote_tab(&two);
+    two.wait_for("far$");
+
+    // Marked in the first: the second says so too, without being told to read anything again.
+    one.right_click(one.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    one.wait_for("Be careful on this machine (farbox)");
+    let (col, row) = one.position_of("Be careful on this machine").unwrap();
+    one.click(col + 2, row);
+    one.wait_until("the first to say so", |c| c.lines()[35].contains("CAREFUL"));
+    two.wait_until("the second to say so", |c| c.lines()[35].contains("CAREFUL"));
+
+    // The second, which started before the mark, saves a choice of its own: the mark stays.
+    two.send(CTRL_B);
+    two.send(b".");
+    two.wait_for("Show the git branch beside the folder");
+    let (col, row) = two.position_of("Show the git branch beside the folder").unwrap();
+    two.click(col + 2, row);
+    two.wait_until("the choice written", |_| state().contains("git_status = false"));
+    assert!(state().contains("careful = [\"farbox\"]"), "{}", state());
+
+    // It forgets the choices made here: the mark is not one of those.
+    two.send(b"\x1b[B");
+    for _ in 0..40 {
+        if two.text().contains("Forget the choices made here") {
+            break;
+        }
+        two.send(b"\x1b[B");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    let (col, row) = two.position_of("Forget the choices made here").unwrap();
+    two.click(col + 2, row);
+    two.wait_until("the choices forgotten", |_| !state().contains("git_status"));
+    assert!(state().contains("careful = [\"farbox\"]"), "{}", state());
+    two.send(b"\x1b");
+    two.wait_until("still careful there", |c| !c.text().contains("╭ Settings") && c.lines()[35].contains("CAREFUL"));
+
+    // Taken off in the second, from the menu of a tab that is not the one
+    // in front: off in the first as well.
+    two.click(two.find_on_row(0, " 1 ").unwrap() + 1, 0);
+    two.wait_until("the first tab in front", |c| !c.lines()[35].contains("CAREFUL") && c.text().contains("ready$"));
+    two.right_click(two.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    two.wait_for("Stop being careful on farbox");
+    let (col, row) = two.position_of("Stop being careful on farbox").unwrap();
+    two.click(col + 2, row);
+    two.wait_for("No longer careful on farbox");
+    one.wait_until("the first no longer careful", |c| !c.lines()[35].contains("CAREFUL"));
+    two.click(two.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    two.wait_for("far$");
+    assert!(!two.lines()[35].contains("CAREFUL"), "{}", two.lines()[35]);
 }
 
 #[test]

@@ -67,6 +67,8 @@ landing there as they are finished.
 | 11 | v0.11.0 | How hard the model thinks, calls that are tried again, and tables | Released 2026-11-16 |
 | 12 | v0.12.0 | A port on another machine, used from this one (experimental) | Released 2026-11-16 |
 | 13 | v0.13.0 | A file given to another machine, and its network used from this one (experimental) | Released 2026-11-18 |
+| 14 | v0.14.0 | The first contributions from outside | Released 2026-11-29 |
+| 15 | v0.15.0 | Getting text out, getting things back, and finding them | In progress |
 
 Slices in later waves are a first cut and will be reshaped when each wave starts.
 Ideas worth doing that no wave has taken yet are under [Future](#future), in
@@ -3058,6 +3060,237 @@ All from Dirk Petersen's list.
   Linux with no keyring, and the resume against the real Claude Code.
   Each was tested with a stand-in
 
+## Wave 15 → v0.15.0: getting text out, getting things back, and finding them
+
+Planned on 2026-12-08, after 0.14.2. It began with a look at what other
+terminals have gained this year, held against what Astrum has, and with
+one thing the owner had been missing every day: text in the agent's panel
+could not be selected. What was chosen from that look is here; the rest
+of what it turned up is in the [Parking lot](#parking-lot), each with why
+it waited.
+
+The rule for all of it is the one from wave 14: nothing may get worse for
+anyone Astrum already works for. What changes how a window looks (the list
+of tabs at the side, dimmed panes) is off until it is asked for. What a
+session newly holds has to come through `astrum upgrade` and a restore;
+each slice says how. Developed on the `wave-15` branch.
+
+### Slice 1: text out of the agent's panel — done
+
+Asked for by the owner: "I can't select or copy any text in the agent
+window." Until now `/copy` gave the last reply whole, and that was all.
+
+- [x] **Drag to select** in the panel, as in a pane: what is selected is
+      copied when the button comes up (where "Copy text as soon as it is
+      selected" is on), a double-click takes a word and a triple-click a
+      line, and dragging past the top or bottom scrolls
+- [x] **What reaches the clipboard is the text, not its drawing.** A line
+      the panel folded to fit is one line again, and the panel's own
+      margin is left out, so a long command pastes as one line
+- [x] **Right-click in the panel** for a menu: copy the selection, copy
+      the reply under the pointer as the model wrote it, and, on a block
+      of code or a command, copy it or type it at the prompt (typed, not
+      run)
+- [x] Each terminal attached has its own selection, as it has its own
+      menus
+- [x] Tests: a drag copies what it covers; a folded line comes back whole;
+      a click still brings the keyboard to the panel; the wheel still
+      scrolls it; a question's choices can still be clicked
+
+### Slice 2: a closed tab or pane, brought back — done
+
+- [x] **A tab or pane closed by hand is kept for a minute** before its
+      shell is ended: closed with its `✕`, a middle-click, the menu or
+      the key. The status bar says `closed "npm" · undo`; a click there,
+      or `≡ menu` → Bring back what was closed, puts it back where it
+      was, with everything in it still running
+- [x] **What is not kept:** a shell that ended by itself (`exit`), the
+      last tab of a session (closing it ends the session, as before), a
+      tab or pane on another machine (closed at once, as before: the
+      machines a session reaches are worked out from its tabs, and one
+      put aside would be lost sight of when a connection is made again),
+      and anything at all once the session is stopped or moved onto a new
+      Astrum
+- [x] `undo_close_secs` in the config file: 60 unless set, and `0` closes
+      at once, as before 0.15
+- [x] Tests: a closed tab comes back with its shell and what it showed; a
+      closed pane goes back into its tab; after the time is up the shell
+      has ended; with `0` it ends at once
+- What is kept goes on running for that minute: a tab closed to stop
+  what runs in it stops when the time is up, not at once. `astrum run
+  --wait` hears of the close at once, as before. The key is the prefix,
+  then `u`; the hint line after the prefix names it only while there is
+  something to bring back, so that line is otherwise as it was
+
+### Slice 3: what was run, and what it printed — done
+
+- [x] **A history of commands** (it was the first of the Future list,
+      and this is its design). For each command that ends at a prompt: its line, folder,
+      machine, exit code, when it started and how long it ran. Kept in
+      `~/.local/share/astrum/history/`, readable only by you, for
+      `history_days` (90). Not its output. A line with a secret in it is
+      kept with the secret taken out; a line typed with a space before
+      it is not kept, as shells have it (bash now tells of that space as
+      zsh and fish did, so this holds there too)
+- [x] `≡ menu` → History of commands…, or the prefix then `H`, or `/ran
+      words` in the agent's panel (`/history` was already the saved
+      conversations, and still is): a list filtered as you type, the
+      newest first, each command once. Choosing one types it at the
+      prompt, and does not run it
+- [x] The agent can search it (`search_history`, which only reads): "what
+      did I run to deploy last time?" has an answer
+- [x] Settings → Keep a history of commands (`history = false` turns it
+      off and keeps what there is); `astrum history` prints it, `astrum
+      history words` what has those words, and `astrum history --forget`
+      deletes it
+- [x] **Ask the agent about this.** Right-click a selection → Ask the
+      agent about the selection; right-click a command or its output →
+      Ask the agent about this command. The panel opens with the text
+      attached, shown above the prompt and removable (its ✕, or Backspace
+      with nothing typed), for the question to be typed under. The panel
+      shows the question and what went with it in a line, not the text
+      over again
+- [x] **Save a command and what it printed.** Right-click it → Save this
+      command and its output…: as text, or as a web page that keeps the
+      colors. Secrets are taken out as they are for the model. The file
+      goes to `save_dir` (the Downloads folder where there is one, else
+      the home folder), and its path is copied
+- [x] Tests for each, and that a history turned off writes nothing
+- The settings had one row more than a window of 26 rows shows. They
+  already went on with the wheel and the arrow keys in a short window;
+  now the frame says so too, with `▼ more` and `▲ more` to click
+
+### Slice 4: finding anything, and a list of tabs at the side — done
+
+- [x] **Find anything.** `≡ menu` → Find anything… (or the prefix, then
+      `P`): one list, filtered as you type, of what the keys do (with
+      their keys), the tabs, the layouts, the settings, the themes and
+      the saved conversations. Choosing one does it or goes there; a
+      setting opens the settings at its row. Words narrow a list in any
+      order now, here and in every other list that filters
+- [x] **Tabs in a list at the side,** by choice: Settings → Tabs are
+      shown (`tabs = "side"`). A column at the left takes the place of
+      the tab bar's row: each tab with its number, its mark, its name and
+      its `✕`, and under it what it is doing (what its agent is asking or
+      doing, what a pane of it says, or else its folder or what runs
+      there, and how many panes). The session's name is at the top and
+      `+ new tab` under the last tab. `tabs_width` (24) is its width
+- [x] The list folds to five columns that keep the numbers and the
+      marks: a click on `«` at its top, and on `»` to open it
+      (`tabs_folded`, remembered). In a window narrower than 70 columns
+      the tab bar is shown as before. With many tabs each takes one row,
+      and in a window too short for them all, those around the one in
+      front are shown
+- [x] Until it is chosen nothing changes: `tabs = "top"` is the default,
+      and every window is drawn cell for cell as it was
+- [x] Tests: with the list on, a click on a row goes to that tab, its `✕`
+      closes it, the shell has the list's columns less and the bar's row
+      more, and what is dragged across in a pane is what is copied. (With
+      it off, every other test is the test that a frame is what it was)
+- The agent's panel goes beside the shell by itself (`agent_panel =
+  "auto"`) from 140 columns of what the list leaves, not of the window
+
+### Slice 5: looks — done
+
+- [x] **Panes the keyboard is not in can be dimmed.** Settings → Dim the
+      panes the keyboard is not in (`dim_panes = true`). Off unless set.
+      With a theme that colors what programs print, each color goes part
+      of the way to the background; with the terminal's own colors the
+      text is drawn faint. Pictures are left as they are
+- [x] **A color for a tab.** Right-click a tab → Color…: red, yellow,
+      green, blue or one of the theme's two own colors, or none. Shown as
+      a bar where the space before the tab's number was (nothing else
+      moves), in the list at the side too, and kept with the session
+- [x] **Code in the agent's replies in color.** A block of code that
+      names its language is no longer one color throughout: comments,
+      strings, numbers and the common words of the language; a diff's
+      lines by their sign; the names in JSON, YAML and TOML. Colors only:
+      not one character moves, and a block that names no language (or
+      one not known here) is drawn as it was
+- A window of settings has two rows more for these (and one for the
+  history): 21 rows of them now, which a window of fewer than 31 rows
+  goes through with `▼ more`, the wheel or the arrow keys
+
+### Slice 6: careful machines, and a skill for other agents — done
+
+- [x] **A machine to be careful on.** Right-click a tab on another
+      machine (or whose shell has reached one) → Be careful on this
+      machine, or `careful = ["prod-*"]` in the config file (`*` stands
+      for anything; a machine is known by the name it was given to `ssh`,
+      with or without the user, and by the name it gives itself). Its
+      tabs have their numbers in red and the status bar says CAREFUL
+      while the keyboard is there (a click on it says what that means);
+      and the agent there asks before every command and every change to
+      a file, whatever it may do elsewhere: autopilot does not apply, nor
+      the list of commands that need no asking, and "don't ask again this
+      session" is not among the answers. The agent is told so too.
+      Looking is still not asked about
+- [x] The mark comes off where it went on: Stop being careful on…; one
+      made in the config file is the file's to take off, and the menu
+      says so
+- [x] **A skill for other agents.** `astrum skill` prints a SKILL.md that
+      teaches an agent run in a pane to use the panes around it: `astrum
+      list`, `run` (beside it, floating, waited for), `capture`, `send`
+      and `status`, which pane it is in (`ASTRUM_PANE`), and manners
+      (type into and stop only what it opened; never the session's own
+      commands). `astrum skill --install DIR` writes it as
+      `DIR/astrum/SKILL.md`
+- [x] Tests: on a machine marked careful a command and a file change are
+      asked about on autopilot while a tab on this machine runs unasked;
+      and what the skill teaches is done from inside a pane
+
+### A read of the whole wave by a second pair of eyes, and what it found — done
+
+- [x] **The main menu had outgrown a window of 24 rows** (two entries
+      more, and its last ones were cut off where they could not be
+      clicked). A menu too long for its window now shows what fits, with
+      `▲ more` and `▼ more` on its frame to click; the wheel and the
+      arrow keys go through it too
+- [x] **Careful, more surely.** A pane that is simply running `ssh` to a
+      marked machine is careful too (known from the command line, with
+      no need to take the agent in); the tools of MCP servers are asked
+      about there, whatever the server's own `allow` lets by elsewhere;
+      and a mark is every session's: made in one it holds in the others
+      at once, another session saving a choice of its own does not take
+      it off, and nor does "Forget the choices made here". A pattern of
+      many stars is matched in one pass
+- [x] A command saved as a web page keeps its colors when what it
+      printed ends in an empty line; and no secret from the command line
+      gets into the file's name
+- [x] What is attached to a message typed while the agent works waits as
+      the question and the name of what is attached, never as the text
+      sent with it; and taken back to the prompt (Backspace, or when the
+      agent is stopped) it is again a question with something attached
+- [x] The history of commands: letting go of the old keeps every line as
+      it was written (a later Astrum may have put more in it), loses
+      nothing another session adds meanwhile, and keeps to the most that
+      are kept with `history_days = 0` as well; a command that ends in a
+      tab closed by hand and still kept is written down
+- [x] The agent's panel is resized by its edge as it is drawn: under the
+      shell in a window with no room for it at the side, wherever it was
+      asked for
+- [ ] Left as it was: with `HISTIGNORE` set, bash reports the line before
+      for a command it was told to ignore (so that one is written down a
+      second time, the ignored one never)
+
+### Slice 7: release prep, then the PR — done
+
+- [x] Version 0.15.0 and the changelog
+- [x] The documentation, in the README and on the website: the pages on
+      tabs and panes, the mouse and the keys, the agent, several agents,
+      scripting, settings, other machines and troubleshooting, and a new
+      page, Finding things, for the list of everything and the history
+      of commands
+- [x] The pictures taken again, and four new ones: the tabs down the
+      side, the history of commands, Find anything, and a machine to be
+      careful on. The website built
+- Writing the pages against the program turned up two things, put right:
+  the line under a tab's name in the list at the side said "agent asks:"
+  and the first line of a diff, and now says what is asked (the file, or
+  the command itself) and what the agent is running; and Be careful on
+  this machine was only on the menu of the tab in front, and is on any
+  tab's now
+
 ## Future
 
 Ideas judged worth doing and not yet scheduled, in order of priority.
@@ -3069,28 +3302,7 @@ as a slice, and the details here are where its design starts.
 Each entry says what it would do, how it would work (the mouse first,
 then the keys), what in Astrum it builds on, and what to watch for.
 
-- **1. A command history the agent can search.** Shell integration sees
-  every command finish, with its folder and exit code, but what it records
-  is forgotten when a pane closes.
-  - **What is kept.** For each command: the command line, its folder, the
-    machine, the exit code, when it started and how long it ran, and the
-    session and tab. Not its output. Kept across sessions and restarts in
-    `~/.local/share/astrum/history/`, readable only by you, for a number
-    of days set in the config. A command line the secret filter would hide
-    is kept with the secret replaced.
-  - **For you.** `≡ menu` → History, or `/history words` in the agent
-    panel: a list you filter by typing. A click types the command at the
-    prompt of the pane in front, without running it.
-  - **For the agent.** A read-only tool that searches by words, folder,
-    machine, dates and whether the command failed, so that "what did I
-    run to deploy last time?" has an answer.
-  - **Builds on.** `PaneEvent::CommandFinished` and `Block` (command,
-    exit code, folder), handled in `src/server/mod.rs`; how long a command
-    ran comes from `ShellState::Running { since }` in `src/pane.rs`.
-  - **Settings.** Turned off with one setting (which keeps what is already
-    recorded), and a way to forget all of it.
-
-- **2. Typing into several panes at once.** For the same command on
+- **1. Typing into several panes at once.** For the same command on
   several machines, in tabs on those machines or panes of one tab.
   - **How.** A pane's right-click menu → "Type into every pane of this
     tab", or Ctrl+click panes to choose them. While it is on, each pane
@@ -3099,14 +3311,14 @@ then the keys), what in Astrum it builds on, and what to watch for.
     pastes go to all of them; clicks do not; the agent panel never does.
     A paste of more than one line asks first.
 
-- **3. Letting every key through.** For a program inside a pane that
+- **2. Letting every key through.** For a program inside a pane that
   needs `Ctrl+B` or `Ctrl+Space` all the time, or a multiplexer run
   inside one. (Pressing the prefix twice already sends it once.) A
   key after the prefix lets every key through until it is turned off.
   While on, the status bar shows a lock chip at all times, and a click
   on it turns it off, so there is always a way out without a key.
 
-- **4. An Intel Mac release binary.** Releases have macOS on Apple silicon
+- **3. An Intel Mac release binary.** Releases have macOS on Apple silicon
   and Linux on x86-64 and ARM64; an Intel Mac builds from source, a known
   limitation since 0.4.0. The release workflow's macOS job could also
   build for `x86_64-apple-darwin` on the same runner (`rustup target add`,
@@ -3115,7 +3327,7 @@ then the keys), what in Astrum it builds on, and what to watch for.
   tested on the runner under Rosetta only. Worth doing only if someone
   with an Intel Mac would use Astrum.
 
-- **5. Passing what needs you up to the terminal.** Since wave 7, panes
+- **4. Passing what needs you up to the terminal.** Since wave 7, panes
   say they need you (`src/signal.rs`); a terminal that itself understands
   the program-status sequence (`ESC ] 7501`) could be told the most urgent
   state of the whole session, to show on its own tab or window.
@@ -3128,7 +3340,7 @@ then the keys), what in Astrum it builds on, and what to watch for.
     (the texts are cleaned as they are for the list). Untried until a
     terminal at hand understands the sequence.
 
-- **6. A project's own layout.** A `.astrum/layout.toml` in a project
+- **5. A project's own layout.** A `.astrum/layout.toml` in a project
   (layouts themselves are in wave 9). When a shell enters the folder, the
   status bar offers to open it. Before its commands run the first time, a
   card shows the file and asks: run once, always for this file, or never.
@@ -3138,10 +3350,10 @@ then the keys), what in Astrum it builds on, and what to watch for.
   commands that came with a repository, and its rules want a review of
   their own.
 
-- **7. A running session as an MCP server.** What `astrum list` and
+- **6. A running session as an MCP server.** What `astrum list` and
   `astrum capture` give (wave 9), read-only, for agents outside Astrum.
 
-- **8. Tools asked for together, run together.** A model often asks for
+- **7. Tools asked for together, run together.** A model often asks for
   several files or searches in one reply; they are run one after the
   other. Those that only read (`read_file`, `find_files`,
   `search_files`) could run at the same time, their results given back
@@ -3149,13 +3361,13 @@ then the keys), what in Astrum it builds on, and what to watch for.
   uses the shell stays in turn. Speed only: nothing the agent can do
   changes. Seen in the reading before wave 11.
 
-- **9. A turn that stops at a limit goes on.** A turn ends after 60
+- **8. A turn that stops at a limit goes on.** A turn ends after 60
   steps, and a reply cut off at the output limit fails the turn with
   what was written. The step limit could be a setting
   (`agent.max_steps`), and both stops could keep what there is and offer
   a Continue button in the panel in place of typing "continue".
 
-- **10. Reading a web page.** The agent cannot look something up unless
+- **9. Reading a web page.** The agent cannot look something up unless
   an MCP server gives it the means. A read-only tool that fetches one
   address and gives back its text, clipped like any other output.
   - **What to get right.** A page is somebody else's text and may try to
@@ -3164,14 +3376,14 @@ then the keys), what in Astrum it builds on, and what to watch for.
     as commands. An address is a place a secret could leak to, so the
     secret filter reads it before it is sent.
 
-- **11. A port forwarded for an `ssh` typed in an ordinary tab.** Wave 12
+- **10. A port forwarded for an `ssh` typed in an ordinary tab.** Wave 12
   does it for tabs on other machines. For a plain `ssh` the way would be
   a second connection made from the pane's own `ssh` command line, shown
   in a floating pane when it has to ask for a password; or an offer to
   open the machine as a tab of its own. Looked at before wave 12 and put
   aside: see there for why it is the harder case.
 
-- **12. A link or a sign-in started on another machine opens here.**
+- **11. A link or a sign-in started on another machine opens here.**
   Looked at for wave 13. Programs there that open a browser (`gh auth
   login`, `aws sso login`, a notebook) have none to open, and the address
   they wait at afterwards is that machine's own. Shells there would be
@@ -3181,26 +3393,26 @@ then the keys), what in Astrum it builds on, and what to watch for.
   here, so it is shown and asked, or limited to shells of a tab that is
   in front.
 
-- **13. The user's keys, in shells on another machine.** Such shells
+- **12. The user's keys, in shells on another machine.** Such shells
   belong to no one connection and so have no agent forwarding: `git
   push` from there needs a key there. Astrum could carry the key agent
   over the link while it is connected. By choice, a machine at a time,
   and said on the status bar: whoever is root there can use the keys for
   as long as it is on.
 
-- **14. A port chosen from those that are listening.** "Forward a port…"
+- **13. A port chosen from those that are listening.** "Forward a port…"
   shows what is listening there now, to click. (Not the offer made
   unasked that was put aside in wave 12: a list the user opens.)
 
-- **15. A file brought back.** The menu of a path in a tab on another
+- **14. A file brought back.** The menu of a path in a tab on another
   machine: save it to this machine, or open it here. The other direction
   of wave 13's first slice.
 
-- **16. Ports that come back.** Ports written down for a machine and
+- **15. Ports that come back.** Ports written down for a machine and
   forwarded when its tab opens, and those of a session forwarded again
   when it is restarted (left undone in wave 12).
 
-- **17. A port here, used from there.** `ssh -R`'s work: a model server
+- **16. A port here, used from there.** `ssh -R`'s work: a model server
   or a database on this machine, for a program on the other.
 
 ## Parking lot
@@ -3276,3 +3488,61 @@ what it would give, and why it waited.
   When no program opens a link, nothing is said. The terminal's
   `astrum` could tell the session, which could say what to set. Small;
   nobody has been caught by it since links under WSL were seen to.
+- **From the look at other terminals before wave 15** (2026-12-08). What
+  that look turned up and wave 15 did not take. None was turned down;
+  each waits for the wave before it to be lived with, or for someone to
+  ask.
+  - **More to do with a command.** On a command's menu: run it again,
+    copy its line alone, show only the lines of its output that match
+    some text. And how long it ran and when, said on the status bar and
+    in that menu. Small, and stands on what wave 7 records of each
+    command. Waited: wave 15 already adds three entries to that menu.
+  - **The command that printed what is on screen, kept in view.** While
+    a long output is scrolled through, its command line stays on the
+    pane's top row; a click goes to where it starts. Waited: it draws
+    over a row of the pane, which wants a setting and a careful look at
+    full-screen programs.
+  - **Taking back what the agent changed.** An `undo` beside each file
+    the agent has written in a conversation, which puts back what was
+    there (Astrum has the old text: it showed it as a diff). Not for
+    commands. To get right: a file changed again since, by the user or a
+    program, is not overwritten unasked.
+  - **A tab on a new branch.** From the git chip: a new tab in a new
+    worktree of the repository, on a branch of its own, so that two
+    agents do not work in the same files; closing the tab offers to
+    remove a worktree with nothing uncommitted in it. Waited: it creates
+    and removes folders beside a repository, and wants its rules written
+    first.
+  - **Comments on a change, sent to the agent.** In the changes the git
+    chip shows: a click on a hunk to say something about it or to put it
+    back as it was; what was said goes to the tab's agent together, or
+    is typed into an agent running as a program in another pane. The
+    largest of these: a view of its own.
+  - **A list of steps in the panel.** For a long piece of work the agent
+    keeps a short list of what it means to do, shown in the panel with
+    what is done ticked. Waited: it is a tool the model has to use well,
+    and wants trying with small models first.
+  - **A program that says how to start it again.** Some programs can
+    tell the terminal the command that brings them back as they were
+    (a sequence of their own, signed for the pane). Honoring it would
+    make **run again** right for any of them, as it is for Claude Code
+    since 0.14. Waited: no program at hand sends it yet.
+  - **Panes made the same size.** A double-click on a divider, or an
+    entry on a pane's menu. Small; nobody has asked.
+  - **Choosing what the status bar shows.** It is crowded while an agent
+    works in a narrow window. A row in the settings for each thing on
+    it. Waited: what gives way first is already chosen with care, and a
+    setting for each chip is a lot of settings.
+  - **"While you were away."** On attaching to a session that was left
+    running: a card of what finished, what failed and what is asking,
+    each to be clicked. Everything it needs is recorded since wave 7.
+    Only a terminal that keeps running can offer this.
+  - **"Tell me when…"** On a pane's menu: tell me when this pane prints
+    some text, or has printed nothing for a while; and, if wanted, what
+    the agent is to do then. `watch` grown from one command to a pane.
+  - **Naming a file or a pane to the agent, and showing it a picture.**
+    `@` in the panel offers the files of the folder and the panes of
+    the tab; a picture pasted or dropped there goes to a model that can
+    see. The other half of wave 15's "ask the agent about this". Waited:
+    pictures are sent differently to each kind of provider, and saved
+    conversations would have to hold them.

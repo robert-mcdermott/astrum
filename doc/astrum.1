@@ -47,6 +47,24 @@ List the color themes, the built\-in ones and your own;
 .B \-\-json
 gives their colors as well.
 .TP
+.BR skill " [" \-\-install " \fIDIR\fR]"
+Print a skill that teaches another agent, run in a pane, to use the
+panes around it with
+.BR run ", " send ", " capture ", " list " and " status .
+.B \-\-install
+writes it as
+.IR DIR /astrum/SKILL.md,
+where an agent that reads its skills from
+.I DIR
+finds it.
+.TP
+.BR history " [" \-\-forget "] [" \-n " \fIN\fR] [\fIWORDS\fR...]"
+The commands that were run in Astrum, with when, where and how each
+ended, the newest last: the last 50, or those with all of
+.IR WORDS .
+.B \-\-forget
+deletes the history.
+.TP
 .BR keys " [" \-\-json ]
 List what Astrum's keys do, with the keys each action has now;
 .B \-\-json
@@ -137,8 +155,8 @@ What was chosen inside Astrum; takes the place of the config file for
 those settings.
 .TP
 .I ~/.local/share/astrum/
-Saved sessions, saved conversations, the shell integration, and builds
-of Astrum fetched to copy to other machines.
+Saved sessions, saved conversations, the history of commands, the shell
+integration, and builds of Astrum fetched to copy to other machines.
 .SH ENVIRONMENT
 .TP
 .B ASTRUM_CONFIG_DIR, ASTRUM_DATA_DIR, ASTRUM_RUNTIME_DIR

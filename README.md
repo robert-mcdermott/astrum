@@ -25,6 +25,9 @@ self-contained binary.
   same session from several windows, each with its own tab in front. A
   terminal started with `--watch` only watches: nothing typed or clicked
   in it reaches the session.
+- **Nothing lost, everything found.** A tab closed by mistake comes back
+  with a click. Every command you ran is kept to find again, and one list
+  finds any action, tab, setting or conversation.
 - **Other machines, without losing your place.** Open a tab on a server
   over your own `ssh`: its shells are kept there, so a dropped connection or
   a closed laptop loses nothing, and the agent works there with all its
@@ -138,6 +141,7 @@ astrum
 | New tab on another machine | `≡ menu` → New tab on another machine… | `Ctrl+B` then `R` |
 | Switch tab | click it (or wheel over the tab bar) | `Ctrl+B` then `n` / `p` / `1`–`9` |
 | Close tab | click its `✕`, or middle-click | `Ctrl+B` then `x`, or `exit` in the shell |
+| Bring back a tab or pane you just closed | click `undo` in the status bar, or `≡ menu` → Bring back what was closed | `Ctrl+B` then `u` |
 | Split the pane | right-click it, or `≡ menu` | `Ctrl+B` then `\|` (side by side) or `-` (one above the other) |
 | Move between panes | click the pane | `Ctrl+B` then an arrow key |
 | Resize panes | drag the divider between them | `Ctrl+B` then `Alt` and an arrow key |
@@ -148,14 +152,21 @@ astrum
 | Rename tab | right-click it | `Ctrl+B` then `,` |
 | Name tabs after their folder, whatever runs in them | `≡ menu` → Settings → Tabs are named after | `tab_title = "folder"` in the config file |
 | Move a tab | drag it along the tab bar | `Ctrl+B` then `<` / `>` |
+| Give a tab a color | right-click it → Color… | |
+| Show the tabs as a list down the side | `≡ menu` → Settings → Tabs are shown | `tabs = "side"` in the config file |
 | Menu for a tab or pane | right-click it | |
 | Menu of everything else | click `≡ menu` in the status bar | `Ctrl+B`, then click or type an entry |
+| Find anything: an action, a tab, a setting, a theme, a conversation | `≡ menu` → Find anything… | `Ctrl+B` then `P` |
+| Find a command you ran before, and type it again | `≡ menu` → History of commands… | `Ctrl+B` then `H`, or `/ran` in the agent panel |
 | Scroll back | mouse wheel | `Shift+PageUp` / `Shift+PageDown` |
 | Find in scrollback | `≡ menu` → Find, or right-click the pane; then the `↑` `↓` buttons | `Ctrl+B` then `/`; `Enter` for the next older match, `Esc` to close |
 | Copy text | drag (copies on release); double-click a word | `Ctrl+B` then `[` (copy mode) |
 | Open or copy a link | right-click it → Open link / Copy link, or `Ctrl+click` | |
 | Open a file a pane names (`src/app.py:42`), at its line | `Ctrl+click` it, or right-click it → Open in editor | |
 | Copy what a command printed, whole | right-click it → Copy this command's output | |
+| Save a command and what it printed to a file | right-click it → Save this command and its output… | |
+| Ask the agent about a command, or about what you selected | right-click it → Ask the agent about this command / the selection | |
+| Copy text from the agent panel | drag across it (copies on release); right-click for more | |
 | Go from prompt to prompt | right-click the pane → Previous / Next prompt | `[` / `]` in copy mode |
 | Open a pane's history in your editor | right-click the pane → Open the history in my editor | |
 | Talk to the agent | click the `SHELL` chip | `Ctrl+Space`, or `# question` at the prompt |
@@ -163,6 +174,7 @@ astrum
 | Have the agent watch a running command | click `watch` in the status bar | `Ctrl+B` then `o` |
 | See every tab's agent, and what needs you | click `need you` (or `agents working`) in the status bar, or `≡ menu` → Agents and panes at a glance | `Ctrl+B` then `A`, or `/agents` |
 | Take the agent into a shell you reached (`ssh`, `sudo -s`) | click `take the agent in` in the status bar | `Ctrl+B` then `i` |
+| Have the agent ask before everything on one machine | right-click a tab on it → Be careful on this machine | `careful = ["prod-*"]` in the config file |
 | Leave, keep everything running | close the window, or `≡ menu` → Detach | `Ctrl+B` then `d` |
 | Settings | `≡ menu` → Settings | `Ctrl+B` then `.`, or `/settings` |
 | Help | click `? help` | `Ctrl+B` then `?` |
@@ -211,6 +223,64 @@ pane beside this one, with `$VISUAL` or `$EDITOR` (else `vi`), and the pane
 closes with the editor. Right-click a command or its output to copy what it
 printed, whole; right-click a pane to go from prompt to prompt, or to open
 its whole history in your editor.
+
+**Bringing back what was closed.** A tab or pane you close is kept for a
+minute before its shell is ended. The status bar says `closed "npm" ·
+undo`: click it and the tab is back where it was, with everything in it
+still running. So one slip on a `✕` no longer costs what was running
+there. What is kept goes on running for that minute, so a tab closed to
+stop what runs in it stops when the time is up. A shell that ended by
+itself (`exit`), the last tab of a session, and a tab or pane on another
+machine close at once, as they always did. `undo_close_secs` in the config
+file sets the time, and `0` closes everything at once.
+
+**History of commands.** Astrum keeps the commands you run: the line, its
+folder and machine, how it ended and how long it took. Not what it
+printed. `≡ menu` → History of commands… lists them, the newest first,
+each once, narrowed as you type; choosing one types it at the prompt
+without running it. The agent can search the history too, so "what did I
+run to deploy last time?" has an answer. It is kept in
+`~/.local/share/astrum/history/`, readable only by you, for 90 days
+(`history_days`). A secret in a line is taken out before it is kept, and a
+line typed with a space in front is not kept at all, as shells have it.
+Settings → Keep a history of commands turns it off. From a shell,
+`astrum history` prints it, `astrum history deploy` what has that word,
+and `astrum history --forget` deletes it.
+
+**Saving a command.** Right-click a command or its output → Save this
+command and its output…, then choose text, or a web page that keeps the
+colors. The file goes to your Downloads folder (your home folder where
+there is none; `save_dir` names another), and its path is copied, ready to
+paste into a message or a ticket. Secrets are taken out first, as they are
+for the model.
+
+**Find anything.** `≡ menu` → Find anything… is one list of every action
+with its key, the tabs, the layouts, the settings, the themes and the
+saved conversations. Type a few letters of what you want, in any order,
+and choose it: an action is done, a tab comes to the front, a setting
+opens the settings at its row.
+
+**Tabs down the side.** Settings → Tabs are shown → "in a list down the
+side" puts the tabs in a column at the left, where there is room to say
+more about each: its number, mark, name and `✕`, and under it what it is
+doing, be that what its agent is asking, what a pane of it says, or its
+folder and what runs there. The tab bar's row goes to the shell. Click `«`
+at the top of the list to fold it to five columns that keep the numbers
+and the marks, and `»` to open it again. `tabs_width` (24) is how wide it
+is open. In a window narrower than 70 columns the tab bar is shown
+instead. Until you choose it, nothing changes.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="site/images/sidetabs-dark.webp">
+  <img src="site/images/sidetabs-light.webp" alt="Astrum with the tabs listed down the left side: tab 1, inventory, whose agent is asking to edit a file; tab 2, npm, whose agent is running a build; and tab 3, notes, which is finished. The rest of the window shows a failed test run and the agent panel asking to make the fix">
+</picture>
+
+**Looks.** Settings → Dim the panes the keyboard is not in draws the other
+panes fainter, so the one you are typing in stands out (`dim_panes =
+true`). Right-click a tab → Color… gives it a color (red, yellow, green,
+blue, or one of the theme's own two), shown as a bar before its number and
+kept with the session: one for production, one for the thing you must not
+forget.
 
 **Pictures.** A picture a program prints is shown in the pane: `imgcat`,
 `kitten icat`, `chafa`, `img2sixel`, a plotting library that draws to the
@@ -597,6 +667,20 @@ the line between them to resize either way. `agent_panel = "bottom"` or
   it. `Backspace` on an empty prompt takes the last waiting message back.
 - `Esc` stops the agent (and interrupts the command it was running). Messages
   still waiting return to the prompt.
+- Text in the panel is selected with the mouse, as in a pane: drag across
+  it and it is copied when you let go; a double-click takes a word and a
+  triple-click a line. What is copied is the text as it was written: a line
+  the panel folded to fit is one line again. Right-click for more: copy
+  the reply under the pointer whole, or, on a block of code or a command,
+  copy it or type it at the prompt (typed, not run).
+- To ask about something in a pane, right-click a selection → Ask the agent
+  about the selection, or a command or its output → Ask the agent about
+  this command. The panel opens with the text attached above the prompt
+  (its `✕`, or `Backspace` with nothing typed, takes it off); type your
+  question and press Enter.
+- A block of code in a reply that names its language is shown in color:
+  comments, strings, numbers and the language's common words, and a diff's
+  lines by their sign.
 
 ### Secrets
 
@@ -706,6 +790,26 @@ it cannot type at the shell's prompt at all: a command has to go through
 the same door as every other. These lists steer an agent that is trying to
 follow them; they are not a sandbox.
 
+**Machines to be careful on.** Some machines deserve a second look before
+anything runs there. Right-click a tab on another machine → Be careful on
+this machine, or name them in the config file:
+
+```toml
+careful = ["prod-*", "db.example.com"]
+```
+
+A machine is known by the name it was given to `ssh` (with or without the
+user) and by the name it gives itself, and `*` stands for anything. A pane
+in which you simply ran `ssh prod-1` counts too. Its tabs have their
+numbers in red, and the status bar says `CAREFUL` while the keyboard is
+there. On such a machine the agent asks before every command and every
+change to a file, whatever it may do elsewhere: autopilot does not apply
+there, nor the allow list, nor an MCP server's own, and **Yes, don't ask
+again this session** is not among the answers. Reading is still not asked
+about. A mark made from the menu holds in every session at once and comes
+off where it went on: right-click the tab → Stop being careful on…. One
+made in the config file is the file's to take off.
+
 If a question appears while you are in the middle of typing something, in
 the panel or in the shell, the keys you were about to press are not taken as
 its answer. They are ignored for as long as you go on typing, and the
@@ -725,7 +829,7 @@ question is open, nothing is written and the agent is told to look again.
 Slash commands: `/model`, `/effort`, `/theme`, `/autonomy`, `/clear`, `/resume`,
 `/conversations`, `/explain`, `/fix`, `/watch`, `/compact`, `/summary`,
 `/usage`, `/here`, `/ssh`, `/forward`, `/proxy`, `/mcp`, `/skills`,
-`/agents`,
+`/agents`, `/ran`,
 `/copy`, `/providers`, `/key`, `/reload`, `/rename`, `/config`, `/help`.
 
 ### On another machine
@@ -814,6 +918,13 @@ need not keep checking on them, nor on anything else in your panes.
   otherwise (and inside a terminal multiplexer, which would drop the
   notification). `ASTRUM_NOTIFY` set before starting `astrum` chooses the
   way (`osc9`, `osc99`, `osc777`), or `none` for the bell alone.
+- **A coding agent run in a pane can be taught to use the panes around
+  it.** `astrum skill` prints a `SKILL.md` that tells it how: `astrum
+  list` to see the panes, `astrum run` to start something beside it and
+  wait for it, `astrum capture` to read a pane, `astrum send` to type
+  into one it opened, and `astrum status` to say what it is doing. `astrum
+  skill --install DIR` writes it as `DIR/astrum/SKILL.md`, where `DIR` is
+  the folder that agent reads its skills from.
 
 ### Conversations
 
@@ -1211,6 +1322,11 @@ agent_key = "ctrl+space"   # the key that switches between shell and agent
 agent_panel = "auto"       # auto | bottom | side: where the agent panel goes
 scrollback = 10000
 restore = "all"            # all | layout | off: what a stopped session brings back
+tabs = "top"               # top | side: a bar along the top, or a list down the left side
+dim_panes = false          # draw the panes the keyboard is not in fainter
+history = true             # keep the commands that are run, to find again
+undo_close_secs = 60       # a closed tab or pane can be brought back for this long; 0: closed at once
+# careful = ["prod-*"]     # machines where the agent asks before everything
 # truecolor = true         # default: detected per terminal
 
 [agent]
@@ -1245,7 +1361,8 @@ key from an environment variable into a running session.
 Choices made inside Astrum (the settings screen, `/model`, `/theme`,
 autonomy) are remembered in `state.toml` next to the config file, and take
 its place for those settings. "Forget the choices made here" on the settings
-screen hands them all back to the config file.
+screen hands them all back to the config file (all but the machines marked
+as ones to be careful on, which come off where they went on).
 
 **Keys.** Every key Astrum uses can be changed in a `[keys]` table. A plain
 key is pressed after the prefix; a key with `ctrl` or `alt` works by itself,

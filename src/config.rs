@@ -86,6 +86,17 @@ pub enum TabTitle {
     Folder,
 }
 
+/// Where the tabs are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum TabsAt {
+    /// In a bar along the top of the window.
+    #[default]
+    Top,
+    /// In a list down its left side, with what each tab is doing.
+    Side,
+}
+
 /// From this many columns, `Dock::Auto` puts the panel beside the shell.
 pub const WIDE_TERMINAL: u16 = 140;
 
@@ -333,6 +344,26 @@ pub struct Config {
     /// A command that runs at least this many seconds in a pane nobody can
     /// see is marked at work, and says so when it ends. 0: never.
     pub done_after_secs: u64,
+    /// A tab or pane closed by hand is kept this many seconds before its
+    /// shell is ended, so that it can be brought back. 0: closed at once.
+    pub undo_close_secs: u64,
+    /// Keep the commands that are run, from session to session (see
+    /// `history`), and for how many days. 0 days: for good.
+    /// Where the tabs are shown: `top` (a bar), or `side` (a list down
+    /// the left, `tabs_width` columns wide, which folds to a few).
+    pub tabs: TabsAt,
+    pub tabs_width: u16,
+    pub tabs_folded: bool,
+    /// Draw the panes the keyboard is not in fainter.
+    pub dim_panes: bool,
+    /// Machines to be careful on, by name (`*` stands for anything): the
+    /// agent asks before every command and change there.
+    pub careful: Vec<String>,
+    pub history: bool,
+    pub history_days: u64,
+    /// Where "Save this command and its output" writes. Empty: the
+    /// Downloads folder where there is one, else the home folder.
+    pub save_dir: String,
     /// Show the pictures programs print, on terminals that can.
     pub images: bool,
     /// Where the release files are, in place of GitHub, when Astrum is to
@@ -376,6 +407,15 @@ impl Default for Config {
             copy_on_select: true,
             git_status: true,
             done_after_secs: 10,
+            undo_close_secs: 60,
+            tabs: TabsAt::Top,
+            tabs_width: 24,
+            tabs_folded: false,
+            dim_panes: false,
+            careful: Vec::new(),
+            history: true,
+            history_days: 90,
+            save_dir: String::new(),
             images: true,
             download_base: None,
             truecolor: None,
@@ -401,6 +441,19 @@ pub struct State {
     pub git_status: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tab_title: Option<TabTitle>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<TabsAt>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tabs_folded: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dim_panes: Option<bool>,
+    /// Machines marked from a tab's menu as ones to be careful on. (An
+    /// empty list is written too: the last mark taken off has to stay
+    /// off. These are every session's: see `Config::change_careful`.)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub careful: Option<Vec<String>>,
     pub restore: Option<Restore>,
     pub ask_prefix: Option<String>,
     pub natural_language: Option<bool>,
@@ -565,6 +618,18 @@ impl Config {
         if let Some(v) = state.tab_title {
             self.tab_title = v;
         }
+        if let Some(v) = state.history {
+            self.history = v;
+        }
+        if let Some(v) = state.tabs {
+            self.tabs = v;
+        }
+        if let Some(v) = state.tabs_folded {
+            self.tabs_folded = v;
+        }
+        if let Some(v) = state.dim_panes {
+            self.dim_panes = v;
+        }
         if let Some(v) = state.restore {
             self.restore = v;
         }
@@ -609,10 +674,54 @@ impl Config {
         self.write_state(false);
     }
 
+    /// The state file as it is now. None where there is none, or none
+    /// that can be read: one caught as it is being written is empty.
+    fn state_in_file() -> Option<toml::Table> {
+        let text = std::fs::read_to_string(paths::config_dir().join("state.toml")).ok()?;
+        if text.trim().is_empty() {
+            return None;
+        }
+        text.parse::<toml::Table>().ok()
+    }
+
+    /// The machines marked from inside Astrum as ones to be careful on,
+    /// as the state file has them now (see `server::careful`): `Some` of
+    /// what it says, which may be nothing, or `None` if it cannot be read.
+    pub fn careful_in_file() -> Option<Option<Vec<String>>> {
+        let table = Self::state_in_file()?;
+        Some(table.get("careful").and_then(|v| v.as_array()).map(|marks| marks.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()))
+    }
+
+    /// Mark a machine as one to be careful on, or take a mark off. The
+    /// marks are every session's and not this one's choice: the change is
+    /// made to the list as the file has it now, not as this session last
+    /// read it, so that a mark another session made since is not undone.
+    pub fn change_careful(&mut self, change: impl FnOnce(&mut Vec<String>)) {
+        let mut marks = Self::careful_in_file().unwrap_or_else(|| self.state.careful.clone()).unwrap_or_default();
+        change(&mut marks);
+        self.state.careful = Some(marks);
+        self.write_state_as(true, true);
+    }
+
     fn write_state(&self, keep_others: bool) {
+        self.write_state_as(keep_others, false);
+    }
+
+    fn write_state_as(&self, keep_others: bool, careful_changed: bool) {
         let dir = paths::config_dir();
         let file = dir.join("state.toml");
         let Ok(mut table) = toml::Table::try_from(&self.state) else { return };
+        // Whatever else is written, and whatever is forgotten: the marks
+        // on machines stay as the file has them, unless one is being
+        // changed. (A session saving its theme must not take a mark off
+        // that another session has made since this one started.)
+        // (Where there is no file to go by, what this session knows stands.)
+        if let (false, Some(mut there)) = (careful_changed, Self::state_in_file()) {
+            match there.remove("careful") {
+                Some(marks) => table.insert("careful".to_string(), marks),
+                None => table.remove("careful"),
+            };
+        }
         if keep_others {
             let theirs = std::fs::read_to_string(&file).ok().and_then(|text| text.parse::<toml::Table>().ok()).unwrap_or_default();
             for (key, value) in theirs {
@@ -769,6 +878,15 @@ tab_title = "program"     # what a tab is named after: program: what runs in it,
 copy_on_select = true     # text selected with the mouse is copied when the button is let go
 git_status = true         # in a git repository, the status bar shows the branch beside the folder, and what has changed
 done_after_secs = 10      # a command running this long in a pane you can't see is marked at work, and says when it ends; 0: never
+tabs = "top"              # where the tabs are: "top" (a bar), or "side" (a list down the left side, with what each tab is doing; a click on its « folds it to a few columns)
+tabs_width = 24           # ...and how many columns that list takes when it is not folded
+tabs_folded = false       # ...and whether it starts folded
+# careful = ["prod-*", "db.example.com"]  # machines to be careful on: their tabs are marked in red, and the agent asks before every command and change there, autopilot or not (or right-click a tab on one → Be careful on this machine)
+dim_panes = false         # draw the panes the keyboard is not in fainter, so the one it is in stands out
+history = true            # keep the commands that are run (not their output), to find again: ≡ menu → History of commands…
+history_days = 90         # ...for this many days; 0: for good
+# save_dir = "~/Downloads" # where right-click → "Save this command and its output…" writes; unset: Downloads if there is one, else your home folder
+undo_close_secs = 60      # a tab or pane closed by hand is kept this long, to be brought back with "undo"; 0: closed at once
 images = true            # show pictures that programs print, where the terminal can; false: a note in their place
 # download_base = "file:///path/to/release"   # where Astrum's release files are, when it is copied to another machine (default: GitHub)
 # truecolor = true        # default: detected per terminal; set it if colors look reduced over SSH

@@ -70,14 +70,17 @@ A choice in `state.toml` takes the place of the config file's value for that
 one setting. So once you have chosen a theme with `/theme`, changing `theme`
 in the config file makes no difference until that choice is forgotten.
 **Forget the choices made here**, the last row of the settings screen, empties
-`state.toml` (apart from the walkthrough having been seen) and hands every
-setting back to the config file.
+`state.toml` (apart from the walkthrough having been seen, and the machines
+marked as ones to be careful on) and hands every setting back to the config
+file.
 
 What `state.toml` can hold: the theme and `theme_light`, `theme_terminal`,
-`agent_panel`, `copy_on_select`, `git_status`, `tab_title`, `restore`, the model and its provider, the
+`agent_panel`, `copy_on_select`, `git_status`, `tab_title`, `tabs` and
+`tabs_folded`, `dim_panes`, `history`, `restore`, the model and its provider, the
 autonomy level, `ask_prefix`, `natural_language`, `redact_secrets`,
-`auto_compact`, `save_conversations`, the skills you have turned off, and
-whether the walkthrough has been seen.
+`auto_compact`, `save_conversations`, the skills you have turned off, the
+machines marked from a tab's menu as ones to be careful on, and whether the
+walkthrough has been seen.
 
 - **Autopilot is never written down.** Chosen inside Astrum, it lasts until
   the session ends. A session starts on autopilot only when the config file
@@ -87,6 +90,10 @@ whether the walkthrough has been seen.
   that setting.
 - **A model needs its provider.** A model chosen inside Astrum is used only
   while its provider is still built in or in the config file.
+- **The machines to be careful on are every session's.** A mark made from a
+  tab's menu holds in the other sessions at once, and is added to those the
+  config file's `careful` names. See [Machines to be careful
+  on](agent.html#machines-to-be-careful-on).
 
 ## The settings screen
 
@@ -98,8 +105,9 @@ The settings most people change are on a screen of their own. Open it with
 
 Click a row to change it. A row with a value steps to the next one; a row
 marked `▸` opens a list. A change takes effect at once and is remembered in
-`state.toml`. The mouse wheel moves through the rows, which brings into view
-what a short window cuts off. Click `✕` or press <kbd>Esc</kbd> to close it.
+`state.toml`. In a window too short for every row, the frame says `▼ more`:
+click that, or turn the mouse wheel, for the rest, and `▲ more` to go back.
+Click `✕` or press <kbd>Esc</kbd> to close it.
 With the keyboard, <kbd>↑</kbd> and <kbd>↓</kbd> choose a row, then
 either <kbd>Enter</kbd> or <kbd>→</kbd> steps it forward, and <kbd>←</kbd>
 steps it back.
@@ -112,6 +120,8 @@ steps it back.
 | Copy text as soon as it is selected | Whether text selected with the mouse is copied when you let go | `copy_on_select` |
 | Show the git branch beside the folder | Whether the status bar shows, in a git repository, the branch and what has changed | `git_status` |
 | Tabs are named after | The program running in them, and their folder when nothing runs; or their folder, whatever runs there | `tab_title` |
+| Tabs are shown | In a bar along the top; or in [a list down the side](tabs-and-panes.html#tabs-at-the-side), with what each is doing | `tabs` |
+| Dim the panes the keyboard is not in | Whether the other panes of a tab are drawn fainter, so that the one you type in stands out | `dim_panes` |
 | Model | Opens the list of models your providers offer | `provider` and `model` under `[agent]` |
 | The agent may | Ask before everything; read by itself and ask before changes; or do everything by itself (autopilot, which lasts until the session ends) | `autonomy` under `[agent]` |
 | Ask from the shell prompt with "# question" | Whether a line typed at the prompt after `#` and a space goes to the agent | `ask_prefix` under `[agent]` |
@@ -122,6 +132,7 @@ steps it back.
 | Skills | Opens the list of skills; choosing one turns it off or on, and that is remembered | `skill_dirs` under `[agent]` adds folders |
 | MCP servers | Opens the list of servers; choosing one turns it off for this session, or on again, or signs in to it | `enabled` under `[mcp.<name>]` |
 | A stopped session comes back with | Its tabs and what was on screen; its tabs only; or nothing | `restore` |
+| Keep a history of commands | Whether the commands you run are kept, to [find again](finding.html#the-history-of-commands). Turning it off keeps what there is | `history` |
 | Show the walkthrough | Shows the four cards from the first start again | |
 | Forget the choices made here | Hands every setting back to the config file | |
 

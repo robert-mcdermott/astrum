@@ -92,6 +92,27 @@ astrum status blocked "Roll out to the other 18 hosts?" --kind question
 
 A state a script sets lasts while the script runs: when the shell is back at its prompt, what the script said it was doing is over.
 
+## The history of commands, from a shell
+
+`astrum history` prints the commands Astrum has kept, the newest last, as
+the list inside Astrum shows them. It does not need a running session.
+
+```bash
+astrum history            # the last 50
+astrum history -n 200     # the last 200
+astrum history deploy     # those with that word in them
+astrum history --forget   # delete everything that is kept
+```
+
+See [Finding things](finding.html#the-history-of-commands) for what is
+kept and what is not.
+
+## Teaching an agent these commands
+
+`astrum skill` prints a skill, a `SKILL.md`, that teaches a coding agent run
+in a pane to use the commands on this page. See [Another agent, run in a
+pane](several-agents.html#another-agent-run-in-a-pane).
+
 ## What these need
 
 The session has to be running, and to run Astrum 0.9.0 or later (`astrum upgrade` moves an older one onto it without stopping anything, from 0.8.0 on).

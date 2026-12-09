@@ -8,6 +8,7 @@ mod client;
 mod config;
 mod fetch;
 mod git;
+mod history;
 mod image;
 mod inner;
 mod input;
@@ -24,6 +25,7 @@ mod remote;
 mod server;
 mod service;
 mod signal;
+mod skill;
 mod snapshot;
 mod theme;
 mod ui;
@@ -77,6 +79,26 @@ enum Cmd {
         /// Their colors as well, as JSON (for the website's gallery)
         #[arg(long)]
         json: bool,
+    },
+    /// The commands that were run in Astrum, the newest first: all of
+    /// them, or those with the words given
+    History {
+        /// Delete the history
+        #[arg(long)]
+        forget: bool,
+        /// How many to print
+        #[arg(short = 'n', long, default_value_t = 50)]
+        number: usize,
+        /// Words that must all be in the command line
+        words: Vec<String>,
+    },
+    /// Print a skill that teaches another agent, run in a pane, to use
+    /// the panes around it (astrum run, send, capture, list, status)
+    Skill {
+        /// Write it as DIR/astrum/SKILL.md, where an agent that reads
+        /// its skills from DIR finds it
+        #[arg(long, value_name = "DIR")]
+        install: Option<std::path::PathBuf>,
     },
     /// List what Astrum's keys do, with the keys each has now
     Keys {
@@ -526,6 +548,33 @@ fn main() {
                 eprintln!("astrum: config: {w}");
             }
             Ok(())
+        }
+        Cmd::History { forget: true, .. } => {
+            history::forget().map_err(|e| anyhow::anyhow!("could not delete the history of commands: {e}")).map(|()| {
+                println!("The history of commands is deleted. (Settings → Keep a history of commands, or `history = false` in the config file, stops one being kept.)");
+            })
+        }
+        Cmd::History { forget: false, number, words } => {
+            let all = history::load();
+            let found = history::search(&all, &history::Query::words(&words.join(" ")), number.max(1));
+            if found.is_empty() {
+                println!("{}", if all.is_empty() { "No commands are kept yet." } else { "No command kept has those words." });
+            }
+            // (The newest last, as a shell's own `history` has them.)
+            for entry in found.iter().rev() {
+                println!("{}", history::line(entry));
+            }
+            Ok(())
+        }
+        Cmd::Skill { install: None } => {
+            print!("{}", skill::SKILL);
+            Ok(())
+        }
+        Cmd::Skill { install: Some(dir) } => {
+            let dir = paths::resolve(&dir.to_string_lossy(), &std::env::current_dir().map(|d| d.to_string_lossy().into_owned()).unwrap_or_else(|_| "/".into()));
+            skill::install(&dir).map_err(|e| anyhow::anyhow!("could not write the skill in {}: {e}", dir.display())).map(|file| {
+                println!("Wrote {}", file.display());
+            })
         }
         Cmd::Themes { json: true } => {
             let (cfg, _) = config::Config::load();

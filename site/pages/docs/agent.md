@@ -63,9 +63,64 @@ wrap inside their columns, and where there is no room even for that, each
 row is shown as a short list of its cells under their headings. `/copy`
 still gives the reply as the model wrote it.
 
+A block of code that names its language is shown in color (new in 0.15.0):
+comments, strings, numbers and the language's common words, each in a color
+of the theme, and a diff's lines by their sign. The names in JSON, YAML and
+TOML are colored too. Only colors change: not one character moves, and a
+block that names no language, or one Astrum does not know, is drawn in one
+color as before.
+
 The agent works in one pane at a time: the one the keyboard was in when you
 asked. It stays there until it has finished, so you can move to another pane
 and carry on working while it does. After that it follows the keyboard again.
+
+## Asking about something in a pane
+
+You need not describe what is on the screen, or copy it into the prompt:
+
+- Select text in a pane, right-click it → **Ask the agent about the
+  selection**.
+- Right-click a command or what it printed → **Ask the agent about this
+  command**. The whole command goes, however far its output runs back into
+  the scrollback.
+
+The panel opens with the text attached, shown as one line above the prompt
+(`❏ pytest and what it printed (38 lines)`). Type your question under it
+and press <kbd>Enter</kbd>: the two go together. In the conversation the
+question is shown with that one line, not the text over again. To take it
+off before sending, click its `✕`, or press <kbd>Backspace</kbd> with
+nothing typed.
+
+Secrets in the text are hidden from the model, as in everything else it is
+sent. See [Secrets](#secrets).
+
+## Copying from the panel
+
+Text in the panel is selected with the mouse, as it is in a pane:
+
+- Drag across it. When you let go it is copied (where **Copy text as soon as
+  it is selected** is on, as it is unless you turned it off).
+- Double-click a word to take it, and click a third time for the line.
+- Drag past the top or bottom of the panel and it scrolls, so a selection
+  can be longer than the panel.
+
+What reaches the clipboard is the text and not its drawing. A long command
+that the panel folded onto three rows is one line again, and the panel's
+margin is left out, so it pastes and runs.
+
+Right-click in the panel for a menu:
+
+| Entry | Does |
+| --- | --- |
+| Copy the selection | copies what is selected |
+| Copy this reply | copies the reply under the pointer, whole, as the model wrote it |
+| Copy this message, Copy this note | the same for a message of your own, or a note of Astrum's |
+| Copy this code | on a block of code: copies the block, without its frame |
+| Copy this command | on a command the agent ran: copies its line |
+| Type it at the prompt | on a block of code or a command, while the shell is at its prompt: types it there, and does not run it |
+
+`/copy` still copies the last reply. A click in the panel still brings the
+keyboard to it, and the choices of a question are clicked as before.
 
 ## What it can see
 
@@ -188,6 +243,50 @@ A command counts as look-only when every program on the line is one that only
 looks (`git log` does, `git commit` does not; `find` without `-delete` or
 `-exec`; `tail` without `-f`), and nothing on the line is written to a file
 with `>` or run inside `$(...)`.
+
+### Machines to be careful on
+
+Some machines deserve a second look before anything runs on them. You can
+tell Astrum which, and the agent then asks before everything there,
+whatever it may do elsewhere.
+
+{{shot careful | A tab on another machine, build-box, where the agent wants to restart a service. The status bar says CAREFUL and autopilot, and the agent's question reads: Run this command? You asked to be careful on build-box | On a machine to be careful on, the agent asks even on autopilot}}
+
+With the mouse: right-click a tab on that machine → **Be careful on this
+machine (name)**. In the config file, for machines known in advance:
+
+```toml
+careful = ["prod-*", "db.example.com"]
+```
+
+`*` stands for anything. A machine is known by the name it was given to
+`ssh`, with and without the user (`deploy@prod-1`, `prod-1`), and by the
+name it gives itself. It counts in each of these:
+
+- a [tab on another machine](other-machines.html);
+- a pane you [took the agent into](other-machines.html#taking-the-agent-into-a-shell-you-reached);
+- a pane in which you simply ran `ssh prod-1`, which is known from the
+  command line.
+
+What changes there:
+
+- The tab's number is red, and the status bar says `CAREFUL` while the
+  keyboard is in it. A click on that says what it means.
+- The agent asks before every command and every change to a file.
+  Autopilot does not apply, nor **auto read-only**, nor the allow list, nor
+  an MCP server's own `allow`.
+- **Yes, don't ask again this session** is not among the answers, and the
+  question says why: "You asked to be careful on prod-1."
+- Reading files and searching them is still not asked about. The deny list
+  holds as everywhere.
+
+A mark made from the menu is every session's: it holds in the others at
+once, and is kept in `state.toml`. It comes off where it went on:
+right-click the tab → **Stop being careful on name**. A machine named in
+the config file is the file's to take out, and the menu says so. "Forget
+the choices made here" on the settings screen leaves these marks alone.
+
+This steers the agent. It does nothing about what you type yourself.
 
 ### Allow and deny lists
 
@@ -514,6 +613,7 @@ Type `/` in the panel for the menu. The commands:
 | `/mcp` | MCP servers: how each is doing, its tools and its log. See [MCP servers](mcp.html). |
 | `/skills` | The skills there are, and turning one off or on. See [Rules and skills](rules-and-skills.html). |
 | `/agents` | Every tab's agent at a glance. |
+| `/ran` | The history of commands, to choose one and type it again; `/ran words` starts the list narrowed to those words. See [Finding things](finding.html#the-history-of-commands). |
 | `/providers` | The providers that are configured, and where each one's key comes from. |
 | `/key` | Store a provider's API key in the system's password store. |
 | `/reload` | Read the providers again from the config file and the password store. |

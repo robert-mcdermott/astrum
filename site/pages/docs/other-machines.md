@@ -60,7 +60,8 @@ The tab is saved with the session, and finds its shells again when the session n
 - Scrollback, search, copying, links and pictures work as in any other tab. See [Tabs and panes](tabs-and-panes.html).
 - The tab says which machine it is on (`web-3: src`), and so does the status bar (`⇢ deploy@web-3 ~/src`).
 - A new tab (`+`) opened from it is on this machine. Open another on the same machine with New tab on another machine… again.
-- Closing the tab, or a pane of it, ends its shell there.
+- Closing the tab, or a pane of it, ends its shell there, at once: what is closed on another machine is not kept for a minute to be [brought back](tabs-and-panes.html#bringing-back), as it is on this one.
+- A machine can be marked as one to be careful on: right-click its tab → **Be careful on this machine**. The agent then asks before every command and every change there, autopilot or not. See [Machines to be careful on](agent.html#machines-to-be-careful-on).
 
 ### The agent has everything there that it has here
 

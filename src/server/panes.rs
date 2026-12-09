@@ -542,41 +542,72 @@ impl Panes {
     /// and the agent, move to the pane that takes over its space. Returns
     /// false if it was not here, or is the last one (close the tab instead).
     pub fn remove(&mut self, id: u64) -> bool {
-        if self.list.len() < 2 || self.get(id).is_none() {
-            return false;
+        self.take(id).is_some()
+    }
+
+    /// How a pane of the splits sits in them, for putting it back there.
+    pub fn seat_of(&self, id: u64) -> Option<Seat> {
+        self.layout.seat(id)
+    }
+
+    /// A pane that was taken out with `take` comes back: where it sat, if
+    /// any of its neighbors are still here, else beside the pane the
+    /// keyboard is in. The keyboard goes to it.
+    pub fn put(&mut self, pane: Pane, seat: Option<Seat>) {
+        let id = pane.id;
+        let here = self.layout.ids();
+        let seat = seat.map(|s| Seat { beside: s.beside.iter().copied().filter(|id| here.contains(id)).collect(), ..s }).filter(|s| !s.beside.is_empty());
+        match seat {
+            Some(seat) => self.layout.seat_again(id, &seat, &seat.beside),
+            None => {
+                let beside = self.tiled_focus();
+                self.layout.split(beside, id, true);
+            }
         }
+        self.list.push(pane);
+        self.focus = id;
+        self.zoomed = false;
+    }
+
+    /// Take a pane out, as `remove` does, and hand it over still running
+    /// (dropping it is what ends its shell).
+    pub fn take(&mut self, id: u64) -> Option<Pane> {
+        if self.list.len() < 2 || self.get(id).is_none() {
+            return None;
+        }
+        let out = |list: &mut Vec<Pane>| list.iter().position(|p| p.id == id).map(|at| list.remove(at));
         // The floating pane goes, and the keyboard back where it was.
         if self.floats(id) {
             let under = self.tiled_focus();
             self.float = None;
             self.zoomed = self.zoomed && self.list.len() > 2;
-            self.list.retain(|p| p.id != id);
+            let pane = out(&mut self.list);
             if self.focus == id {
                 self.focus = under;
             }
             if self.agent == id {
                 self.agent = self.focus;
             }
-            return true;
+            return pane;
         }
         // The last pane of the splits goes while one floats: that one
         // takes the tab.
         if self.tiled_len() == 1 {
-            let Some(f) = self.float.take() else { return false };
+            let f = self.float.take()?;
             self.layout = Node::Leaf(f.id);
-            self.list.retain(|p| p.id != id);
+            let pane = out(&mut self.list);
             self.focus = f.id;
             if self.agent == id {
                 self.agent = f.id;
             }
             self.zoomed = false;
-            return true;
+            return pane;
         }
-        let Some(heir) = self.layout.remove(id) else { return false };
+        let heir = self.layout.remove(id)?;
         if let Some(f) = self.float.as_mut().filter(|f| f.under == id) {
             f.under = heir;
         }
-        self.list.retain(|p| p.id != id);
+        let pane = out(&mut self.list);
         if self.focus == id {
             self.focus = heir;
         }
@@ -584,7 +615,7 @@ impl Panes {
             self.agent = self.focus;
         }
         self.zoomed = false;
-        true
+        pane
     }
 
     /// Where everything goes in `area`: the panes that are shown, and the

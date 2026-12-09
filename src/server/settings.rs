@@ -4,7 +4,7 @@
 //! Everything else is in the config file, which the screen points to.
 
 use super::{Overlay, Server};
-use crate::config::{Autonomy, Dock, Restore, TabTitle};
+use crate::config::{Autonomy, Dock, Restore, TabTitle, TabsAt};
 use crate::paths;
 
 /// One row of the settings screen.
@@ -16,6 +16,8 @@ pub enum Setting {
     CopyOnSelect,
     GitStatus,
     TabTitle,
+    Tabs,
+    DimPanes,
     Model,
     Autonomy,
     AskFromShell,
@@ -26,18 +28,19 @@ pub enum Setting {
     Skills,
     Mcp,
     Restore,
+    History,
     Walkthrough,
     Forget,
 }
 
 /// The rows, in order, under their headings.
 pub const SECTIONS: &[(&str, &[Setting])] = &[
-    ("Looks", &[Setting::Theme, Setting::Recolor, Setting::Panel, Setting::CopyOnSelect, Setting::GitStatus, Setting::TabTitle]),
+    ("Looks", &[Setting::Theme, Setting::Recolor, Setting::Panel, Setting::CopyOnSelect, Setting::GitStatus, Setting::TabTitle, Setting::Tabs, Setting::DimPanes]),
     (
         "Agent",
         &[Setting::Model, Setting::Autonomy, Setting::AskFromShell, Setting::PlainLanguage, Setting::Redact, Setting::AutoCompact, Setting::SaveConversations, Setting::Skills, Setting::Mcp],
     ),
-    ("Sessions", &[Setting::Restore]),
+    ("Sessions", &[Setting::Restore, Setting::History]),
     ("More", &[Setting::Walkthrough, Setting::Forget]),
 ];
 
@@ -65,6 +68,8 @@ impl Setting {
             Setting::CopyOnSelect => "Copy text as soon as it is selected",
             Setting::GitStatus => "Show the git branch beside the folder",
             Setting::TabTitle => "Tabs are named after",
+            Setting::Tabs => "Tabs are shown",
+            Setting::DimPanes => "Dim the panes the keyboard is not in",
             Setting::Model => "Model",
             Setting::Autonomy => "The agent may",
             Setting::AskFromShell => "Ask from the shell prompt with \"# question\"",
@@ -75,6 +80,7 @@ impl Setting {
             Setting::Skills => "Skills",
             Setting::Mcp => "MCP servers",
             Setting::Restore => "A stopped session comes back with",
+            Setting::History => "Keep a history of commands",
             Setting::Walkthrough => "Show the walkthrough",
             Setting::Forget => "Forget the choices made here",
         }
@@ -109,6 +115,11 @@ impl Server {
                 TabTitle::Program => "the program running in them".into(),
                 TabTitle::Folder => "their folder".into(),
             },
+            Setting::DimPanes => on_off(cfg.dim_panes),
+            Setting::Tabs => match cfg.tabs {
+                TabsAt::Top => "in a bar along the top".into(),
+                TabsAt::Side => "in a list down the side".into(),
+            },
             Setting::Model if cfg.agent.model.is_empty() => "choose one".into(),
             Setting::Model => cfg.agent.model.clone(),
             Setting::Autonomy => match cfg.agent.autonomy {
@@ -126,6 +137,7 @@ impl Server {
                 Restore::Layout => "its tabs only".into(),
                 Restore::Off => "nothing".into(),
             },
+            Setting::History => on_off(cfg.history),
             Setting::Skills => self.skills_summary(),
             Setting::Mcp => self.mcp_summary(),
             Setting::Walkthrough | Setting::Forget => String::new(),
@@ -143,7 +155,9 @@ impl Server {
             Setting::Walkthrough => return self.open_walkthrough(),
             Setting::Forget => {
                 // Back to what the config file says, for everything.
-                self.cfg.state = crate::config::State { welcomed: self.cfg.state.welcomed, ..Default::default() };
+                // (Not the machines marked as ones to be careful on: those
+                // are a safeguard, and are taken off where they were put on.)
+                self.cfg.state = crate::config::State { welcomed: self.cfg.state.welcomed, careful: self.cfg.state.careful.clone(), ..Default::default() };
                 self.cfg.save_state_alone();
                 // Autopilot chosen here is one of those choices.
                 self.autopilot_here = false;
@@ -191,6 +205,17 @@ impl Server {
                 };
                 cfg.state.tab_title = Some(cfg.tab_title);
             }
+            Setting::DimPanes => {
+                cfg.dim_panes = !cfg.dim_panes;
+                cfg.state.dim_panes = Some(cfg.dim_panes);
+            }
+            Setting::Tabs => {
+                cfg.tabs = match cfg.tabs {
+                    TabsAt::Top => TabsAt::Side,
+                    TabsAt::Side => TabsAt::Top,
+                };
+                cfg.state.tabs = Some(cfg.tabs);
+            }
             Setting::AskFromShell => {
                 // Off is no prefix. On is the prefix the config file
                 // gives, if it gives one, and `#` otherwise.
@@ -214,6 +239,10 @@ impl Server {
             Setting::SaveConversations => {
                 cfg.agent.save_conversations = !cfg.agent.save_conversations;
                 cfg.state.save_conversations = Some(cfg.agent.save_conversations);
+            }
+            Setting::History => {
+                cfg.history = !cfg.history;
+                cfg.state.history = Some(cfg.history);
             }
             Setting::Restore => {
                 let order = [Restore::All, Restore::Layout, Restore::Off];

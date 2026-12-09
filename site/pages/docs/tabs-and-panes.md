@@ -1,6 +1,6 @@
 ---
 title: Tabs and panes
-description: Open, name and move tabs, split them into panes, search and copy the scrollback, follow links, and see the pictures programs print.
+description: Open, name and move tabs, bring back one you closed, split them into panes, search and copy the scrollback, follow links, and see the pictures programs print.
 ---
 
 ## Tabs
@@ -15,6 +15,9 @@ Each tab has a shell of its own, which keeps running whether you are looking at 
 | Rename a tab | right-click it → Rename | <kbd>Ctrl+B</kbd> <kbd>,</kbd> |
 | Move a tab | drag it along the tab bar, or right-click it → Move left / Move right | <kbd>Ctrl+B</kbd> <kbd><</kbd> / <kbd>></kbd> |
 | Close a tab | click its `✕`, middle-click it, or right-click it → Close tab | `exit` in its shell, or <kbd>Ctrl+B</kbd> <kbd>x</kbd> in its last pane |
+| Bring back a tab or pane you just closed | click `undo` on the status bar, or `≡ menu` → Bring back what was closed | <kbd>Ctrl+B</kbd> <kbd>u</kbd> |
+| Give a tab a color | right-click it → Color… | |
+| Show the tabs as a list down the side | `≡ menu` → Settings → Tabs are shown | `tabs = "side"` in the config file |
 
 ### Opening a tab
 
@@ -38,9 +41,45 @@ Press on a tab, hold the button, and drag it along the tab bar: it takes the pla
 
 ### Closing a tab
 
-Click the tab's `✕`, middle-click the tab, or right-click it and choose Close tab. The tab closes at once, and its shells end along with whatever was running in them. Typing `exit` in a tab's only shell closes it too.
+Click the tab's `✕`, middle-click the tab, or right-click it and choose Close tab. Typing `exit` in a tab's only shell closes it too.
 
 Closing the last tab ends the session for good: nothing of it is kept, and the next `astrum` starts a fresh one. To leave with everything still running, detach instead. See [Sessions that come back](sessions.html#when-a-session-ends-for-good).
+
+### Bringing back what you closed {#bringing-back}
+
+A tab or pane you close is not ended at once. It is taken off the screen and kept for a minute, still running, and the status bar says so: `closed "npm" · undo`. Click `undo` (or `≡ menu` → Bring back what was closed, or <kbd>Ctrl+B</kbd> <kbd>u</kbd>) and it is back where it was: a tab in its place in the bar, a pane in its place among the splits, with everything in it as it was. One slip on a `✕` no longer costs what was running there.
+
+When the minute is up, its shells are ended. Until then they go on running, so a tab closed to stop what runs in it stops when the time is up and not at once. Close several things and `undo` brings them back one at a time, the last one first.
+
+Not kept, and closed at once as before:
+
+- a shell that ended by itself: `exit`, or a program that was the tab's only one finishing;
+- the last tab of a session, since closing it ends the session;
+- a tab or pane on [another machine](other-machines.html);
+- anything at all once the session is stopped, or moved onto a new Astrum by `astrum upgrade`.
+
+`undo_close_secs` in the config file sets the time. `0` closes everything at once, as before 0.15.0.
+
+### A color for a tab
+
+Right-click a tab → **Color…** and choose red, yellow, green, blue, the theme's color or its second color. The tab gets a bar of that color before its number, in the tab bar and in the list at the side, and keeps it through restarts. Nothing else about the tab changes. Choose **No color** to take it off.
+
+### Tabs in a list down the side {#tabs-at-the-side}
+
+The tab bar has room for a number and a name. With several tabs that each have an agent at work, there is more to say than that. `≡ menu` → Settings → **Tabs are shown**, clicked until it says "in a list down the side" (`tabs = "side"` in the config file), puts the tabs in a column at the left instead:
+
+{{shot sidetabs | A terminal window running Astrum with the tabs listed down the left side: tab 1, inventory, whose agent is asking to edit a file; tab 2, npm, whose agent is running a build; and tab 3, notes, which is finished. The rest of the window shows a failed test run and the agent panel asking to make the fix | The tabs in a list down the side, each with what it is doing}}
+
+- Each tab has its number, its mark, its name and its `✕`, and under them a line saying what it is doing: what its agent is asking, the command its agent is running, what one of its panes says, or else its folder or the program running there, and how many panes it has.
+- Click a tab to go to it, its `✕` to close it, and `+ new tab` under the last one for another. Drag a tab up or down to move it, and right-click it for its menu, as in the bar.
+- The session's name is at the top. Click it for the [sessions](sessions.html).
+- The row the tab bar had goes to the shell.
+
+The list takes 24 columns (`tabs_width`). Click `«` at its top to fold it to five, which keep the numbers and the marks; `»` opens it again. Whether it is folded is remembered (`tabs_folded`).
+
+In a window narrower than 70 columns there is no room for a list, and the tab bar is shown as before. With more tabs than rows, each tab takes one row; with more than that, the ones around the tab in front are shown. Where the agent panel goes [beside the shell by itself](agent.html#opening-the-panel), it does so from 140 columns of what the list leaves.
+
+Until you choose it, nothing changes: the tab bar along the top is how Astrum starts.
 
 ### What the tab bar shows
 
@@ -54,6 +93,8 @@ A tab can carry a mark before its name, so that you know what is going on in tab
 | `✗` | the tab's agent stopped with an error while you were in another tab |
 | `●`, in the accent color | something happened there while you were away: a command finished, or a program rang the bell |
 | `●`, in yellow | a command is running there |
+
+A tab on a [machine you asked to be careful on](agent.html#machines-to-be-careful-on) has its number in red.
 
 The marks for what happened while you were away go once you look at the tab. If there are more tabs than fit, the bar ends with `…`. In a named session, the session's name is at the right-hand end of the bar. [Several agents at once](several-agents.html) has more on following the agents of several tabs.
 
@@ -104,7 +145,13 @@ Zoom lets one pane fill the whole tab for a while; the others are hidden, not st
 
 ### Closing a pane
 
-Right-click the pane and choose Close pane, press <kbd>Ctrl+B</kbd> <kbd>x</kbd>, or type `exit` in its shell. Its shell ends, and the pane next to it takes the space. Closing the last pane of a tab closes the tab.
+Right-click the pane and choose Close pane, press <kbd>Ctrl+B</kbd> <kbd>x</kbd>, or type `exit` in its shell. The pane next to it takes the space. Closing the last pane of a tab closes the tab.
+
+A pane closed from the menu or with the key can be [brought back](#bringing-back) for a minute, like a tab: `undo` on the status bar puts it back beside the panes it was among.
+
+### Dimming the other panes
+
+In a tab with several panes, the divider is lit along the one the keyboard is in. To make it stand out more, `≡ menu` → Settings → **Dim the panes the keyboard is not in** (`dim_panes = true`) draws the others fainter. With a theme that colors what programs print, each color goes part of the way to the background; with your terminal's own colors, the text is drawn faint. Pictures are left as they are. It is off unless you turn it on.
 
 ### A floating pane
 
@@ -182,6 +229,17 @@ With shell integration (zsh, bash and fish have it), Astrum knows where each com
 - **Copy it with the command** copies the prompt and the command line too.
 
 What was copied is shown selected for a moment, so you can see it was the right one.
+
+The same menu has **Ask the agent about this command**, which hands the command and what it printed to [the agent](agent.html#asking-about-something-in-a-pane) with your question, and **Save this command and its output…**.
+
+### A command and its output, saved to a file {#saving-a-command}
+
+Right-click a command or its output → **Save this command and its output…**, then choose:
+
+- **Save it as text**: the prompt, the command and what it printed, as plain text.
+- **Save it as a web page, with its colors**: the same as a page any browser opens, drawn in the colors it had on screen. Good for a failed test run or a diff that is to go into a ticket or a message.
+
+The file is written to your Downloads folder, or your home folder where there is no Downloads; `save_dir` in the config file names another place. It is named after the command and the time (`astrum-cargo-test-20261209-141502.html`), nothing is ever overwritten, and its path is copied, ready to paste. Secrets are taken out first, as they are for the model: see [Secrets](agent.html#secrets).
 
 ### From prompt to prompt
 

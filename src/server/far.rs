@@ -304,7 +304,7 @@ impl Server {
         let (cols, rows) = self.pane_size(false);
         let pane = self.held_pane(&host, cols, rows, None);
         let id = pane.id;
-        self.tabs.push(Tab { id, panes: panes::Panes::new(pane), name: None, agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0) });
+        self.tabs.push(Tab { id, panes: panes::Panes::new(pane), name: None, agent: AgentSession::new(), focus: Focus::Shell, activity: false, owner: None, sized: (0, 0), color: None });
         self.active = self.tabs.len() - 1;
         self.dirty = true;
     }
@@ -547,7 +547,7 @@ impl Server {
                 if at_prompt == Some(true) && self.tabs[idx].panes.agent == id && self.tabs[idx].agent.wait.is_some() {
                     let output = "[The connection to this machine was interrupted while the command ran, and it wrote more meanwhile than is kept. It has finished: the shell is back at its prompt. Its exit code and output were not captured; read_terminal shows what is on the screen now.]".to_string();
                     self.agent_command_started(idx);
-                    self.agent_command_finished(idx, crate::pane::Block { cmd: String::new(), exit: None, output, cwd, took: Duration::ZERO });
+                    self.agent_command_finished(idx, crate::pane::Block { cmd: String::new(), exit: None, output, cwd, took: Duration::ZERO, aside: false });
                 }
             }
             Frame::Msg(Down::Hello { there, shells, version, ports, reach, forward, files, .. }) => {
