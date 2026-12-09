@@ -419,6 +419,25 @@ fn close_button(c: &Client, tab: usize) -> usize {
 }
 
 #[test]
+fn a_command_that_ends_in_a_tab_closed_by_hand_and_still_kept_is_in_the_history() {
+    let sb = Sandbox::new();
+    let history = sb.root.join("home/.local/share/astrum/history/commands.jsonl");
+    let c = sb.attach("main", 110, 24);
+    c.wait_for("ready$");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.wait_for("ready$");
+    c.send(b"sleep 1; echo slept-$((1+1))\r");
+    c.wait_until("it running", |c| c.text().contains("sleep 1"));
+    c.click(close_button(&c, 2), 0);
+    c.wait_until("one tab", |c| !c.lines()[0].contains(" 2 "));
+    c.wait_for("undo");
+    // It ends where nobody sees it: run all the same, and written down.
+    c.wait_until("the command written down", |_| std::fs::read_to_string(&history).unwrap_or_default().contains("sleep 1; echo slept-"));
+}
+
+#[test]
 fn a_tab_or_pane_closed_by_hand_is_kept_a_while_and_brought_back() {
     let sb = Sandbox::new();
     let c = sb.attach("main", 110, 24);
@@ -594,6 +613,37 @@ fn the_agent_searches_the_history_of_commands_without_asking() {
     assert!(c.text().contains("Searched the history of commands") && !c.text().contains("Run this command?"), "{}", c.text());
     let found = tool_result_in(&bodies.lock().unwrap()[1]);
     assert!(found.starts_with("1 command, the newest first") && found.contains("echo deploy-$((7+7)) production") && !found.contains("other-"), "{found}");
+}
+
+#[test]
+fn a_saved_page_keeps_its_colors_past_an_empty_last_line_and_no_secret_names_the_file() {
+    let sb = Sandbox::new();
+    let home = sb.root.join("home");
+    let c = sb.attach("main", 120, 30);
+    c.wait_for("ready$");
+    // What it prints ends in an empty line, as much does; and the line begins with a secret.
+    c.send(b"API_TOKEN=abcd1234efgh5678ijkl printf '\\033[1;32mgreen-%d\\033[0m done\\n\\n' $((1+1))\r");
+    c.wait_for("green-2 done");
+    c.wait_until("the prompt again", |c| c.text().matches("ready$").count() >= 2);
+    let (col, row) = c.position_of("green-2").unwrap();
+    c.right_click(col + 2, row);
+    c.wait_for("Save this command and its output");
+    let (x, y) = c.position_of("Save this command and its output").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Save it as a web page");
+    let (x, y) = c.position_of("Save it as a web page").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("Saved to ~/astrum-");
+    // (The note that says where; the line itself is still there as it was typed.)
+    let note = c.text().split("Saved to").nth(1).unwrap().lines().next().unwrap().to_string();
+    assert!(note.contains("~/astrum-api-token") && !note.contains("abcd1234"), "{note}");
+    let pages: Vec<std::path::PathBuf> = std::fs::read_dir(&home).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "html")).collect();
+    assert_eq!(pages.len(), 1, "{pages:?}");
+    let name = pages[0].file_name().unwrap().to_string_lossy().into_owned();
+    assert!(name.starts_with("astrum-api-token") && !name.contains("abcd1234"), "{name}");
+    let html = std::fs::read_to_string(&pages[0]).unwrap();
+    assert!(html.contains("font-weight:700;\">green-2</span> done") && !html.contains("abcd1234efgh5678ijkl"), "{html}");
+    assert!(clipboard(&c).iter().all(|t| !t.contains("abcd1234")), "{:?}", clipboard(&c));
 }
 
 #[test]
@@ -911,6 +961,58 @@ fn the_skill_for_other_agents_is_printed_and_written_where_asked() {
     assert!(c.text().contains("in-1-pane-"), "{}", c.text());
     c.send(b"astrum list\r");
     c.wait_until("both panes listed", |c| c.text().contains("  pane 1 ") && c.text().contains("  pane 2 "));
+}
+
+#[test]
+fn the_panel_under_the_shell_is_resized_by_its_edge_wherever_it_was_asked_for() {
+    let sb = Sandbox::new();
+    // Asked for at the side, with the tabs in a list there too: in a window
+    // of 96 columns the list leaves no room for the two, and it is under the shell.
+    sb.write_config("agent_panel = \"side\"\ntabs = \"side\"\n");
+    let c = sb.attach("main", 96, 40);
+    c.wait_for("ready$");
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    let edge = |c: &Client| c.lines().iter().position(|l| l.contains("Astrum agent")).unwrap();
+    let before = edge(&c);
+    assert!(c.lines()[before].contains("──"), "under the shell: {}", c.text());
+    // Dragged up by its top edge: it grows.
+    c.drag((40, before), (40, before - 8));
+    c.wait_until("the panel to grow", |c| edge(c) + 6 <= before);
+}
+
+#[test]
+fn a_menu_too_long_for_the_window_can_be_gone_through_with_the_mouse() {
+    let sb = Sandbox::new();
+    // An ordinary terminal: 80 by 24, with two tabs and a split.
+    let c = sb.attach("main", 80, 24);
+    c.wait_for("ready$");
+    c.send(CTRL_B);
+    c.send(b"c");
+    c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 "));
+    c.send(CTRL_B);
+    c.send(b"|");
+    c.wait_until("two panes", |c| c.text().matches("ready$").count() >= 2);
+    let (col, row) = c.position_of("≡ menu").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("New tab on another machine");
+    // Its first entries are there; its last are a click away, and can be clicked.
+    assert!(c.text().contains("▼ more") && !c.text().contains("▲ more") && !c.text().contains("Detach (keep"), "{}", c.text());
+    let (col, row) = c.position_of("▼ more").unwrap();
+    c.click(col + 2, row);
+    c.wait_until("the end of the menu", |c| c.text().contains("▲ more") && c.text().contains("Detach (keep") && c.text().contains("Help"));
+    let (col, row) = c.position_of("Help").unwrap();
+    c.click(col + 1, row);
+    c.wait_for("Astrum keys");
+    c.send(b"q");
+
+    // In a window with room for it all, there is nothing more to go to.
+    c.resize(110, 40);
+    c.wait_until("the larger window", |c| c.lines().len() == 40 && c.lines()[39].contains("≡ menu"));
+    let (col, row) = c.position_of("≡ menu").unwrap();
+    c.click(col + 2, row);
+    c.wait_for("Detach (keep");
+    assert!(c.text().contains("New tab on another machine") && !c.text().contains("▼ more") && !c.text().contains("▲ more"), "{}", c.text());
 }
 
 #[test]
@@ -4431,6 +4533,62 @@ fn typing_while_the_agent_works_steers_the_turn() {
 }
 
 #[test]
+fn what_is_attached_to_a_message_typed_while_the_agent_works_goes_with_it_unseen() {
+    let (sb, bodies) = agent_sandbox("auto");
+    let c = sb.attach("main", 120, 36);
+    c.wait_for("ready$");
+    c.send(b"printf 'out-%d\\n' $((3+4))\r");
+    c.wait_for("out-7");
+    c.wait_until("the prompt again", |c| c.text().matches("ready$").count() >= 2);
+    let requests = || bodies.lock().unwrap().len();
+    let attach = |c: &Client| {
+        let (col, row) = c.position_of("out-7").unwrap();
+        c.right_click(col + 2, row);
+        c.wait_for("Ask the agent about this command");
+        let (x, y) = c.position_of("Ask the agent about this command").unwrap();
+        c.click(x + 2, y);
+        c.wait_for("and what it printed (1 line)");
+    };
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+
+    // The agent is kept busy by a command of its own; meanwhile something is attached and asked about.
+    c.send(b"TOOLCALL run_command {\"command\":\"sleep 2; echo slept-%d 1\"}\r");
+    c.wait_until("the agent's command to be running", |c| requests() == 1 && c.text().contains("sleep 2"));
+    attach(&c);
+    c.send(b"what about this\r");
+    c.wait_for("sent at the next step");
+    // It waits as it will be shown: the question, and never the text sent with it.
+    assert!(c.text().contains("what about this") && !c.text().contains("<attached"), "{}", c.text());
+    c.wait_until("it to go with the command's result", |_| requests() == 2);
+    {
+        let sent = bodies.lock().unwrap();
+        assert!(sent[1].contains("The user added this while you were working") && sent[1].contains("what about this"), "{}", sent[1]);
+        assert!(sent[1].contains("<attached from=") && sent[1].contains("out-7"), "what was attached goes with it: {}", sent[1]);
+    }
+    c.wait_until("the turn over", |c| !c.text().contains("sent at the next step") && c.text().contains("Ask anything"));
+    assert!(c.text().contains("❏ `printf") && !c.text().contains("<attached"), "in the conversation it is named, not shown: {}", c.text());
+
+    // Taken back to change it, and then handed back when the agent is stopped: each time in its two parts.
+    c.send(b"TOOLCALL run_command {\"command\":\"sleep 5; echo slept-%d 2\"}\r");
+    c.wait_until("the agent's second command to be running", |c| requests() == 3 && c.text().contains("sleep 5"));
+    attach(&c);
+    c.send(b"second thought\r");
+    c.wait_for("sent at the next step");
+    c.send(b"\x7f");
+    c.wait_until("it back at the prompt", |c| !c.text().contains("sent at the next step") && c.text().contains("second thought") && c.text().contains("and what it printed (1 line)"));
+    assert!(!c.text().contains("<attached"), "{}", c.text());
+    c.send(b"\r");
+    c.wait_for("sent at the next step");
+    c.send(b"\x1b");
+    c.wait_for("Stopped.");
+    c.wait_until("it handed back", |c| !c.text().contains("sent at the next step") && c.text().contains("second thought") && c.text().contains("and what it printed (1 line)"));
+    assert!(!c.text().contains("<attached"), "{}", c.text());
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(requests(), 3, "a stopped turn sends nothing more");
+}
+
+#[test]
 fn a_hash_line_at_the_shell_prompt_asks_the_agent() {
     let (sb, bodies) = agent_sandbox("safe");
     let c = sb.attach("main", 100, 30);
@@ -7345,6 +7503,101 @@ fn on_a_machine_to_be_careful_on_the_agent_asks_first_autopilot_or_not() {
     c.click(col + 2, row);
     c.wait_for("marked in the config file");
     assert!(c.text().contains("CAREFUL"), "still marked: {}", c.text());
+}
+
+#[test]
+fn a_pane_that_went_to_a_careful_machine_with_plain_ssh_is_careful_too() {
+    let (port, bodies) = mock_model();
+    let sb = Sandbox::new();
+    sb.write_config(&format!(
+        "careful = [\"prod-*\"]\n\n[agent]\nprovider = \"mock\"\nmodel = \"mock-model\"\nautonomy = \"auto\"\n\n[providers.mock]\nkind = \"openai\"\nbase_url = \"http://127.0.0.1:{port}/v1\"\n"
+    ));
+    let c = sb.attach("main", 120, 30);
+    c.wait_for("ready$");
+    assert!(!c.lines()[29].contains("CAREFUL"));
+    // (A stand-in for `ssh`: something that stays up and reads what is typed.)
+    c.send(b"ssh() { echo connected-to-$1; cat; }\r");
+    c.wait_until("the prompt again", |c| c.text().matches("ready$").count() >= 2);
+    c.send(b"ssh prod-9\r");
+    c.wait_for("connected-to-prod-9");
+    // Known from the command line alone: the status bar says so.
+    c.wait_until("the status bar to say so", |c| c.lines()[29].contains("CAREFUL"));
+
+    // On autopilot the agent would type into it unasked; here it asks.
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    ask_for_tool(&c, "send_input", serde_json::json!({"text": "typed-there", "key": "enter"}));
+    c.wait_for("You asked to be careful on prod-9");
+    // (Nothing typed there yet, and no way to stop being asked.)
+    let typed_there = |c: &Client| c.lines()[..12].iter().any(|l| l.contains("typed-there"));
+    assert!(!c.text().contains("don't ask again") && !typed_there(&c), "{}", c.text());
+    c.send(b"y");
+    c.wait_until("it typed, once allowed", |c| bodies.lock().unwrap().len() == 2 && typed_there(c));
+
+    // Back at this machine's prompt, nothing is careful any more.
+    c.send(CTRL_SPACE);
+    c.wait_for("SHELL");
+    c.send(b"\x04");
+    c.wait_until("the prompt of this machine", |c| !c.lines()[29].contains("CAREFUL"));
+}
+
+#[test]
+fn a_careful_mark_is_every_sessions_and_is_not_lost_by_another_saving_or_forgetting() {
+    let sb = Sandbox::new();
+    let far = FarBox::with_astrum(&sb);
+    let env = far.env();
+    let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
+    let state = || std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap_or_default();
+    // Two sessions, each with a tab on the other machine, before any mark is made.
+    let one = sb.attach_env("main", 120, 36, &env);
+    one.wait_for("ready$");
+    open_remote_tab(&one);
+    one.wait_for("far$");
+    let two = sb.attach_env("two", 120, 36, &env);
+    two.wait_for("ready$");
+    open_remote_tab(&two);
+    two.wait_for("far$");
+
+    // Marked in the first: the second says so too, without being told to read anything again.
+    one.right_click(one.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    one.wait_for("Be careful on this machine (farbox)");
+    let (col, row) = one.position_of("Be careful on this machine").unwrap();
+    one.click(col + 2, row);
+    one.wait_until("the first to say so", |c| c.lines()[35].contains("CAREFUL"));
+    two.wait_until("the second to say so", |c| c.lines()[35].contains("CAREFUL"));
+
+    // The second, which started before the mark, saves a choice of its own: the mark stays.
+    two.send(CTRL_B);
+    two.send(b".");
+    two.wait_for("Show the git branch beside the folder");
+    let (col, row) = two.position_of("Show the git branch beside the folder").unwrap();
+    two.click(col + 2, row);
+    two.wait_until("the choice written", |_| state().contains("git_status = false"));
+    assert!(state().contains("careful = [\"farbox\"]"), "{}", state());
+
+    // It forgets the choices made here: the mark is not one of those.
+    two.send(b"\x1b[B");
+    for _ in 0..40 {
+        if two.text().contains("Forget the choices made here") {
+            break;
+        }
+        two.send(b"\x1b[B");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    let (col, row) = two.position_of("Forget the choices made here").unwrap();
+    two.click(col + 2, row);
+    two.wait_until("the choices forgotten", |_| !state().contains("git_status"));
+    assert!(state().contains("careful = [\"farbox\"]"), "{}", state());
+    two.send(b"\x1b");
+    two.wait_until("still careful there", |c| !c.text().contains("╭ Settings") && c.lines()[35].contains("CAREFUL"));
+
+    // Taken off in the second: off in the first as well.
+    two.right_click(two.find_on_row(0, " 2 ").unwrap() + 1, 0);
+    two.wait_for("Stop being careful on farbox");
+    let (col, row) = two.position_of("Stop being careful on farbox").unwrap();
+    two.click(col + 2, row);
+    two.wait_until("the second no longer careful", |c| !c.lines()[35].contains("CAREFUL"));
+    one.wait_until("nor the first", |c| !c.lines()[35].contains("CAREFUL"));
 }
 
 #[test]

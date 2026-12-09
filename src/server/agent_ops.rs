@@ -408,6 +408,7 @@ impl Server {
             // Take the last waiting message back to change it.
             KeyCode::Backspace if a.input.is_empty() && !a.queued.is_empty() => {
                 let text = a.queued.pop().unwrap_or_default();
+                let text = a.queued_back(text);
                 a.input.set(&text);
             }
             KeyCode::Backspace if alt || ctrl => a.input.kill_word(),
@@ -516,11 +517,15 @@ impl Server {
             if a.prompts.last() != Some(&text) {
                 a.prompts.push(text.clone());
             }
+            let shown = format!("{text}\n\n❏ {}", attached.label);
             if a.busy {
-                a.queued.push(sent);
+                // (It waits as it will be shown; what it is sent as, and
+                // what it was made of, are kept beside it.)
+                a.queued.push(shown.clone());
+                a.queued_with.push(super::session::QueuedWith { shown, sent, typed: text, attached });
                 a.scroll = 0;
             } else {
-                self.start_turn_as(idx, format!("{text}\n\n❏ {}", attached.label), sent);
+                self.start_turn_as(idx, shown, sent);
             }
             return;
         }
@@ -568,7 +573,9 @@ impl Server {
             return;
         }
         a.leave_secret();
-        let mut text = std::mem::take(&mut a.queued).join("\n");
+        let waiting = std::mem::take(&mut a.queued);
+        let mut text = waiting.into_iter().map(|shown| a.queued_back(shown)).collect::<Vec<_>>().join("\n");
+        a.queued_with.clear();
         if !a.input.is_empty() {
             text = format!("{text}\n{}", a.input.text);
         }
@@ -625,6 +632,7 @@ impl Server {
             "auto" | "autopilot" => self.set_autonomy(Autonomy::Auto),
             "clear" | "new" | "reset" => {
                 self.tabs[idx].agent.queued.clear();
+                self.tabs[idx].agent.queued_with.clear();
                 self.cancel_turn(idx, "");
                 let tab = &mut self.tabs[idx];
                 let a = &mut tab.agent;
@@ -1702,7 +1710,7 @@ impl Server {
                 let texts = std::mem::take(&mut a.queued);
                 let mut added = Vec::new();
                 for text in texts {
-                    let sent = run::interjection(&text);
+                    let sent = run::interjection(&a.queued_sent(&text));
                     a.items.push(Item::User(text));
                     a.history.push(Msg::User(sent.clone()));
                     added.push(sent);
@@ -1719,8 +1727,15 @@ impl Server {
                 self.agent_news(idx, News::Finished);
                 // Something typed in the turn's last moment starts the next one.
                 let waiting = std::mem::take(&mut self.tabs[idx].agent.queued);
-                if !waiting.is_empty() {
+                if !waiting.is_empty() && self.tabs[idx].agent.queued_with.is_empty() {
                     self.start_turn(idx, waiting.join("\n\n"));
+                } else if !waiting.is_empty() {
+                    // (Something is attached to one of them: sent with it,
+                    // shown without.)
+                    let a = &mut self.tabs[idx].agent;
+                    let sent: Vec<String> = waiting.iter().map(|shown| a.queued_sent(shown)).collect();
+                    a.queued_with.clear();
+                    self.start_turn_as(idx, waiting.join("\n\n"), sent.join("\n\n"));
                 }
             }
             AgentEv::Failed(err) => {

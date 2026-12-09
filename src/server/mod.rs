@@ -116,6 +116,9 @@ pub enum Ev {
     KeyChanged { tab: u64, provider: String, result: Result<Option<String>, String> },
     /// The config file was written to.
     ConfigChanged,
+    /// The file of what was chosen inside Astrum has changed (another
+    /// session may have written it).
+    StateChanged,
     /// Something from an `ssh` to a machine where shells are kept.
     Remote { reach: u64, told: crate::remote::reach::Told },
     /// A connection was made to a port here that stands for one on another
@@ -247,6 +250,8 @@ pub enum Hit {
     Unattach,
     /// On through the settings, in a window too short to show them all.
     SettingsMore(bool),
+    /// The same for a menu too long for the window.
+    MenuMore(bool),
     /// Fold the list of tabs at the side, or open it out.
     FoldTabs,
     /// CAREFUL in the status bar: says what it means.
@@ -933,7 +938,8 @@ pub async fn serve(session: String, service: bool, take: Option<String>) -> Resu
     }
 
     // So is what is too old of the history of commands.
-    if cfg.history && cfg.history_days > 0 {
+    // (With no age too old, there is still a most that are kept.)
+    if cfg.history {
         let days = cfg.history_days;
         tokio::task::spawn_blocking(move || crate::history::prune(days));
     }
@@ -959,8 +965,12 @@ pub async fn serve(session: String, service: bool, take: Option<String>) -> Resu
     let config_tx = tx.clone();
     tokio::spawn(async move {
         let path = paths::config_file();
+        // (And the file of what was chosen inside Astrum, for the one
+        // thing in it that is every session's: see `careful`.)
+        let state = paths::config_dir().join("state.toml");
         let stamp = |path: &std::path::Path| std::fs::metadata(path).ok().and_then(|m| m.modified().ok().map(|at| (at, m.len())));
         let mut seen = stamp(&path);
+        let mut state_seen = stamp(&state);
         loop {
             tokio::time::sleep(Duration::from_millis(1000)).await;
             if stamp(&path) != seen {
@@ -968,6 +978,13 @@ pub async fn serve(session: String, service: bool, take: Option<String>) -> Resu
                 tokio::time::sleep(Duration::from_millis(150)).await;
                 seen = stamp(&path);
                 if config_tx.send(Ev::ConfigChanged).await.is_err() {
+                    break;
+                }
+            }
+            if stamp(&state) != state_seen {
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                state_seen = stamp(&state);
+                if config_tx.send(Ev::StateChanged).await.is_err() {
                     break;
                 }
             }
@@ -1360,6 +1377,7 @@ impl Server {
                 self.dirty = true;
             }
             Ev::KeyChanged { tab, provider, result } => self.on_key_changed(tab, provider, result),
+            Ev::StateChanged => self.careful_read_again(),
             Ev::ConfigChanged => match self.reload_config() {
                 Ok(notes) => match notes.first() {
                     Some(note) => self.toast(format!("Settings reloaded. Config problem: {note}")),
@@ -3649,7 +3667,10 @@ impl Server {
             match ev.kind {
                 MouseEventKind::Drag(MouseButton::Left) => {
                     match drag {
-                        Drag::Divider if self.panel_beside() => {
+                        // (Beside the shell or under it, as it is drawn:
+                        // a panel asked for at the side is under it where
+                        // the window has no room for the two.)
+                        Drag::Divider if self.layout(true).edge.is_some() => {
                             let cols = self.cols.max(1);
                             let right = cols.saturating_sub(col + 1);
                             self.ui.side_share = (((right as u32 * 1000 + cols as u32 / 2) / cols as u32) as u16).clamp(200, 700);
@@ -3766,6 +3787,13 @@ impl Server {
                             view.selected = if up { view.selected.saturating_sub(1) } else { (view.selected + 1).min(rows - 1) };
                         }
                     }
+                    // (And through a menu, which a short window cuts off too.)
+                    Hit::MenuItem(_) | Hit::MenuMore(_) | Hit::Overlay if matches!(self.ui.overlay, Some(Overlay::Menu(_))) => {
+                        if let Some(Overlay::Menu(menu)) = &mut self.ui.overlay {
+                            let count = menu.items.len().max(1);
+                            menu.selected = if up { menu.selected.saturating_sub(1) } else { (menu.selected + 1).min(count - 1) };
+                        }
+                    }
                     Hit::PickerItem(_) | Hit::Overlay => {
                         if let Some(Overlay::Picker(p)) = &mut self.ui.overlay {
                             let count = p.visible().len().max(1);
@@ -3859,7 +3887,7 @@ impl Server {
 
     fn on_click(&mut self, ev: MouseEvent, rect: Rect, hit: Hit) {
         // Clicking outside a menu closes it.
-        if self.ui.overlay.is_some() && !matches!(hit, Hit::PickerItem(_) | Hit::MenuItem(_) | Hit::Overlay | Hit::Setting(_) | Hit::SettingsClose | Hit::SettingsMore(_) | Hit::Walk(_) | Hit::AgentRow(_) | Hit::PaneRow(..) | Hit::AgentYes(..) | Hit::Session(_) | Hit::SessionStop(_) | Hit::SessionYes | Hit::SessionNo) {
+        if self.ui.overlay.is_some() && !matches!(hit, Hit::PickerItem(_) | Hit::MenuItem(_) | Hit::MenuMore(_) | Hit::Overlay | Hit::Setting(_) | Hit::SettingsClose | Hit::SettingsMore(_) | Hit::Walk(_) | Hit::AgentRow(_) | Hit::PaneRow(..) | Hit::AgentYes(..) | Hit::Session(_) | Hit::SessionStop(_) | Hit::SessionYes | Hit::SessionNo) {
             match &self.ui.overlay {
                 Some(Overlay::Picker(_)) => self.close_picker(false),
                 _ => self.close_overlay(),
@@ -3881,6 +3909,13 @@ impl Server {
                 self.select_tab(i);
                 // Held and moved, the tab comes along.
                 self.ui.drag = Some(Drag::Tab(i));
+            }
+            // More of a menu than a short window shows: to its last entry,
+            // or back to its first, which brings the rest in sight.
+            Hit::MenuMore(down) => {
+                if let Some(Overlay::Menu(menu)) = &mut self.ui.overlay {
+                    menu.selected = if down { menu.items.len().saturating_sub(1) } else { 0 };
+                }
             }
             Hit::MenuItem(i) => {
                 if let Some(Overlay::Menu(menu)) = &self.ui.overlay {

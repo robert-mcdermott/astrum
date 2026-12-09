@@ -152,7 +152,19 @@ impl Server {
             };
             if let Some(p) = found {
                 p.feed(data, &mut events);
-                return;
+                break;
+            }
+        }
+        // Nothing it says is acted on while it is put aside, but a command
+        // that ended there is still one that was run.
+        for event in events {
+            let crate::pane::PaneEvent::CommandFinished(block) = event else { continue };
+            let kept = self.closed.iter().find_map(|closed| match &closed.what {
+                What::Tab(tab, _) => tab.panes.get(pane),
+                What::Pane(p, ..) => (p.id == pane).then_some(&**p),
+            });
+            if let Some(p) = kept {
+                self.record_block(p, &block);
             }
         }
     }

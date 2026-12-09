@@ -705,7 +705,10 @@ impl Server {
         let Some((server, tool)) = self.mcp.route(&call.name) else { return };
         // (In a turn asked to draft a commit, every tool is asked about.)
         let commit = self.tabs.get(idx).is_some_and(|t| t.agent.commit_asked);
-        let allowed = !commit && (autonomy == Autonomy::Auto || self.mcp.servers.get(&server).is_some_and(|s| s.cfg.allow.iter().any(|p| mcp::matches(p, &tool))));
+        // (And so it is on a machine to be careful on, whatever the
+        // server's own list lets by elsewhere: see `careful`.)
+        let careful = self.agent_careful(idx).is_some();
+        let allowed = !commit && !careful && (autonomy == Autonomy::Auto || self.mcp.servers.get(&server).is_some_and(|s| s.cfg.allow.iter().any(|p| mcp::matches(p, &tool))));
         if allowed {
             self.mcp_run(idx, call, reply);
             return;

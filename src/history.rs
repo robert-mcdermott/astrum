@@ -85,35 +85,69 @@ pub fn append(entry: &Entry) -> std::io::Result<()> {
 }
 
 /// Every command kept, the oldest first. Lines that cannot be read (one
-/// cut short by a full disk, say) are passed over.
+/// cut short by a full disk, say) are passed over, and cost only themselves.
 pub fn load() -> Vec<Entry> {
-    let Ok(text) = std::fs::read_to_string(file()) else { return Vec::new() };
-    text.lines().filter_map(|line| serde_json::from_str(line).ok()).collect()
+    let Ok(bytes) = std::fs::read(file()) else { return Vec::new() };
+    String::from_utf8_lossy(&bytes).lines().filter_map(|line| serde_json::from_str(line).ok()).collect()
 }
 
-/// Let go of what is older than `days` days, and of the oldest beyond the
-/// most that are kept. Returns how many went.
+/// Let go of what is older than `days` days (0: nothing is too old), and
+/// of the oldest beyond the most that are kept. Returns how many went.
 pub fn prune(days: u64) -> usize {
+    prune_file(&file(), days, MAX_KEPT)
+}
+
+fn prune_file(path: &std::path::Path, days: u64, most: usize) -> usize {
+    use std::io::Read;
     use std::os::unix::fs::OpenOptionsExt;
-    let all = load();
-    let oldest = now().saturating_sub(days.saturating_mul(86_400));
-    let mut keep: Vec<&Entry> = all.iter().filter(|e| days == 0 || e.at >= oldest).collect();
-    if keep.len() > MAX_KEPT {
-        keep.drain(..keep.len() - MAX_KEPT);
+    // (Read through a file kept open: see `carry_over`.)
+    let Ok(mut old) = std::fs::File::open(path) else { return 0 };
+    let mut bytes = Vec::new();
+    if old.read_to_end(&mut bytes).is_err() {
+        return 0;
     }
-    let gone = all.len() - keep.len();
+    let text = String::from_utf8_lossy(&bytes);
+    let oldest = now().saturating_sub(days.saturating_mul(86_400));
+    // The lines as they are written, not as they are understood here: a
+    // later Astrum may have put more in them than this one knows of.
+    let lines: Vec<&str> = text.lines().collect();
+    let mut keep: Vec<&str> = lines.iter().copied().filter(|line| serde_json::from_str::<Entry>(line).is_ok_and(|e| days == 0 || e.at >= oldest)).collect();
+    if keep.len() > most {
+        keep.drain(..keep.len() - most);
+    }
+    let gone = lines.len() - keep.len();
     if gone == 0 {
         return 0;
     }
-    let mut data = Vec::new();
-    for entry in keep {
-        if serde_json::to_writer(&mut data, entry).is_ok() {
-            data.push(b'\n');
-        }
+    let mut data = Vec::with_capacity(bytes.len());
+    for line in keep {
+        data.extend_from_slice(line.as_bytes());
+        data.push(b'\n');
     }
-    let tmp = dir().join("commands.tmp");
+    // (Under a name of this process's own: two sessions starting together
+    // do not write the one file.)
+    let tmp = path.with_extension(format!("{}.tmp", std::process::id()));
     let written = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&tmp).and_then(|mut f| f.write_all(&data));
-    if written.is_ok() && std::fs::rename(&tmp, file()).is_ok() { gone } else { 0 }
+    if written.is_err() || std::fs::rename(&tmp, path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return 0;
+    }
+    carry_over(&mut old, path);
+    gone
+}
+
+/// What was added to the old file after it was read (by another session,
+/// while this one was writing the new file) goes on the end of the new
+/// one: `old` is still open, though the file has no name any more.
+fn carry_over(old: &mut std::fs::File, path: &std::path::Path) {
+    use std::io::Read;
+    let mut late = Vec::new();
+    if old.read_to_end(&mut late).is_err() || late.is_empty() {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new().append(true).open(path) {
+        let _ = file.write_all(&late);
+    }
 }
 
 /// Delete everything that is kept.
@@ -209,6 +243,40 @@ mod tests {
 
     fn entry(cmd: &str, cwd: &str, exit: i32, at: u64) -> Entry {
         Entry { cmd: cmd.into(), cwd: Some(cwd.into()), host: None, exit: Some(exit), at, ms: 1200, session: "s".into() }
+    }
+
+    #[test]
+    fn the_old_are_let_go_and_nothing_else_is_lost() {
+        use std::io::Read;
+        let dir = std::env::temp_dir().join(format!("astrum-history-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("commands.jsonl");
+        let now = now();
+        let line = |cmd: &str, at: u64| serde_json::to_string(&entry(cmd, "/tmp", 0, at)).unwrap();
+        // One too old, one cut short, and one with more in it than this Astrum knows of.
+        let newer = line("kept", now - 60).replacen('{', "{\"added_later\":\"x\",", 1);
+        std::fs::write(&path, format!("{}\n{{\"cmd\":\"cut sho\n{newer}\n", line("old", now - 100 * 86_400))).unwrap();
+        assert_eq!(prune_file(&path, 90, 10), 2);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("{newer}\n"), "kept as it was written");
+        // Nothing to let go: the file is left alone.
+        assert_eq!(prune_file(&path, 90, 10), 0);
+        // No age is too old; the most that are kept still holds, the newest staying.
+        std::fs::write(&path, format!("{}\n{}\n{}\n", line("one", 5), line("two", 6), line("three", 7))).unwrap();
+        assert_eq!(prune_file(&path, 0, 2), 1);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), format!("{}\n{}\n", line("two", 6), line("three", 7)));
+
+        // What another session adds to the old file while the new one is written is not lost.
+        let mut old = std::fs::File::open(&path).unwrap();
+        let mut read = Vec::new();
+        old.read_to_end(&mut read).unwrap();
+        let late = format!("{}\n", line("late", 8));
+        std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(late.as_bytes()).unwrap();
+        let new = dir.join("new");
+        std::fs::write(&new, &read).unwrap();
+        std::fs::rename(&new, &path).unwrap();
+        carry_over(&mut old, &path);
+        assert!(std::fs::read_to_string(&path).unwrap().ends_with(&late));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

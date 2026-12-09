@@ -450,8 +450,8 @@ pub struct State {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dim_panes: Option<bool>,
     /// Machines marked from a tab's menu as ones to be careful on. (An
-    /// empty list is a choice too, and is written: the last mark taken
-    /// off has to stay off.)
+    /// empty list is written too: the last mark taken off has to stay
+    /// off. These are every session's: see `Config::change_careful`.)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub careful: Option<Vec<String>>,
     pub restore: Option<Restore>,
@@ -674,10 +674,54 @@ impl Config {
         self.write_state(false);
     }
 
+    /// The state file as it is now. None where there is none, or none
+    /// that can be read: one caught as it is being written is empty.
+    fn state_in_file() -> Option<toml::Table> {
+        let text = std::fs::read_to_string(paths::config_dir().join("state.toml")).ok()?;
+        if text.trim().is_empty() {
+            return None;
+        }
+        text.parse::<toml::Table>().ok()
+    }
+
+    /// The machines marked from inside Astrum as ones to be careful on,
+    /// as the state file has them now (see `server::careful`): `Some` of
+    /// what it says, which may be nothing, or `None` if it cannot be read.
+    pub fn careful_in_file() -> Option<Option<Vec<String>>> {
+        let table = Self::state_in_file()?;
+        Some(table.get("careful").and_then(|v| v.as_array()).map(|marks| marks.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()))
+    }
+
+    /// Mark a machine as one to be careful on, or take a mark off. The
+    /// marks are every session's and not this one's choice: the change is
+    /// made to the list as the file has it now, not as this session last
+    /// read it, so that a mark another session made since is not undone.
+    pub fn change_careful(&mut self, change: impl FnOnce(&mut Vec<String>)) {
+        let mut marks = Self::careful_in_file().unwrap_or_else(|| self.state.careful.clone()).unwrap_or_default();
+        change(&mut marks);
+        self.state.careful = Some(marks);
+        self.write_state_as(true, true);
+    }
+
     fn write_state(&self, keep_others: bool) {
+        self.write_state_as(keep_others, false);
+    }
+
+    fn write_state_as(&self, keep_others: bool, careful_changed: bool) {
         let dir = paths::config_dir();
         let file = dir.join("state.toml");
         let Ok(mut table) = toml::Table::try_from(&self.state) else { return };
+        // Whatever else is written, and whatever is forgotten: the marks
+        // on machines stay as the file has them, unless one is being
+        // changed. (A session saving its theme must not take a mark off
+        // that another session has made since this one started.)
+        // (Where there is no file to go by, what this session knows stands.)
+        if let (false, Some(mut there)) = (careful_changed, Self::state_in_file()) {
+            match there.remove("careful") {
+                Some(marks) => table.insert("careful".to_string(), marks),
+                None => table.remove("careful"),
+            };
+        }
         if keep_others {
             let theirs = std::fs::read_to_string(&file).ok().and_then(|text| text.parse::<toml::Table>().ok()).unwrap_or_default();
             for (key, value) in theirs {

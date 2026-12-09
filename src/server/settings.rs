@@ -155,7 +155,9 @@ impl Server {
             Setting::Walkthrough => return self.open_walkthrough(),
             Setting::Forget => {
                 // Back to what the config file says, for everything.
-                self.cfg.state = crate::config::State { welcomed: self.cfg.state.welcomed, ..Default::default() };
+                // (Not the machines marked as ones to be careful on: those
+                // are a safeguard, and are taken off where they were put on.)
+                self.cfg.state = crate::config::State { welcomed: self.cfg.state.welcomed, careful: self.cfg.state.careful.clone(), ..Default::default() };
                 self.cfg.save_state_alone();
                 // Autopilot chosen here is one of those choices.
                 self.autopilot_here = false;

@@ -15,6 +15,14 @@ const LISTED: usize = 2000;
 impl Server {
     /// A command has ended in a pane: it is kept, where a history is kept.
     pub(super) fn record_command(&mut self, idx: usize, pane: u64, block: &Block) {
+        if let Some(p) = self.tabs.get(idx).and_then(|t| t.panes.get(pane)) {
+            self.record_block(p, block);
+        }
+    }
+
+    /// The same for the pane itself, wherever it is (one closed by hand
+    /// and still kept is in no tab).
+    pub(super) fn record_block(&self, p: &crate::pane::Pane, block: &Block) {
         // (Nor a line typed with a space in front, as shells have it.)
         if !self.cfg.history || block.aside {
             return;
@@ -23,7 +31,6 @@ impl Server {
         // A secret in it is taken out, whatever is sent to the model or not.
         let known: Vec<String> = self.cfg.providers.values().filter_map(|p| p.resolved_key()).collect();
         let (cmd, _) = crate::agent::redact::scrub(&cmd, &known);
-        let Some(p) = self.tabs.get(idx).and_then(|t| t.panes.get(pane)) else { return };
         // The machine, where the shell is on another: one a tab is on, or
         // one reached from the pane with the agent taken in.
         let host = match (p.inner(), p.there()) {
@@ -33,8 +40,12 @@ impl Server {
         };
         let ms = block.took.as_millis() as u64;
         let entry = Entry { cmd, cwd: block.cwd.clone(), host, exit: block.exit, at: history::now().saturating_sub(ms / 1000), ms, session: self.session.clone() };
-        if let Err(e) = history::append(&entry) {
-            eprintln!("astrum: could not add to the history of commands: {e}");
+        // (A failure is said once, not for every command while it lasts.)
+        static FAILING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        match history::append(&entry) {
+            Ok(()) => FAILING.store(false, std::sync::atomic::Ordering::Relaxed),
+            Err(e) if !FAILING.swap(true, std::sync::atomic::Ordering::Relaxed) => eprintln!("astrum: could not add to the history of commands: {e}"),
+            Err(_) => {}
         }
     }
 

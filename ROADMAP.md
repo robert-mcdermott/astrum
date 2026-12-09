@@ -3239,6 +3239,40 @@ window." Until now `/copy` gave the last reply whole, and that was all.
       asked about on autopilot while a tab on this machine runs unasked;
       and what the skill teaches is done from inside a pane
 
+### A read of the whole wave by a second pair of eyes, and what it found — done
+
+- [x] **The main menu had outgrown a window of 24 rows** (two entries
+      more, and its last ones were cut off where they could not be
+      clicked). A menu too long for its window now shows what fits, with
+      `▲ more` and `▼ more` on its frame to click; the wheel and the
+      arrow keys go through it too
+- [x] **Careful, more surely.** A pane that is simply running `ssh` to a
+      marked machine is careful too (known from the command line, with
+      no need to take the agent in); the tools of MCP servers are asked
+      about there, whatever the server's own `allow` lets by elsewhere;
+      and a mark is every session's: made in one it holds in the others
+      at once, another session saving a choice of its own does not take
+      it off, and nor does "Forget the choices made here". A pattern of
+      many stars is matched in one pass
+- [x] A command saved as a web page keeps its colors when what it
+      printed ends in an empty line; and no secret from the command line
+      gets into the file's name
+- [x] What is attached to a message typed while the agent works waits as
+      the question and the name of what is attached, never as the text
+      sent with it; and taken back to the prompt (Backspace, or when the
+      agent is stopped) it is again a question with something attached
+- [x] The history of commands: letting go of the old keeps every line as
+      it was written (a later Astrum may have put more in it), loses
+      nothing another session adds meanwhile, and keeps to the most that
+      are kept with `history_days = 0` as well; a command that ends in a
+      tab closed by hand and still kept is written down
+- [x] The agent's panel is resized by its edge as it is drawn: under the
+      shell in a window with no room for it at the side, wherever it was
+      asked for
+- [ ] Left as it was: with `HISTIGNORE` set, bash reports the line before
+      for a command it was told to ignore (so that one is written down a
+      second time, the ignored one never)
+
 ### Slice 7: release prep, then the PR
 
 - [ ] Version 0.15.0 and the changelog

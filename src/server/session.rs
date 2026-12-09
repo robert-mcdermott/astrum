@@ -357,6 +357,8 @@ pub struct AgentSession {
     pub compacting: bool,
     /// Messages typed while the agent was working, waiting for its next step.
     pub queued: Vec<String>,
+    /// Those of them with something attached (see `QueuedWith`).
+    pub queued_with: Vec<QueuedWith>,
     /// The command running in the terminal was started by the agent, so it
     /// is the agent's to interrupt or to rescue from a pager. Not so for one
     /// the user started and the agent is only waiting on.
@@ -390,6 +392,51 @@ pub struct Attached {
     /// What it is, in a few words, as shown above the prompt.
     pub label: String,
     pub text: String,
+}
+
+impl Attached {
+    /// With another after it: both go with the question.
+    pub fn and(self, more: Attached) -> Attached {
+        Attached { label: format!("{} · {}", self.label, more.label), text: format!("{}\n\n{}", self.text, more.text) }
+    }
+}
+
+/// A waiting message that has something attached: as it is shown while it
+/// waits and in the conversation afterwards, as the model is sent it, and
+/// the two parts it was made from (to take it back to the prompt).
+#[derive(Clone, Debug)]
+pub struct QueuedWith {
+    pub shown: String,
+    pub sent: String,
+    pub typed: String,
+    pub attached: Attached,
+}
+
+impl AgentSession {
+    /// What a waiting message is sent as: with what was attached to it,
+    /// where something was.
+    pub fn queued_sent(&mut self, shown: &str) -> String {
+        match self.queued_with.iter().position(|q| q.shown == shown) {
+            Some(i) => self.queued_with.remove(i).sent,
+            None => shown.to_string(),
+        }
+    }
+
+    /// A waiting message comes back to the prompt: what was typed, with
+    /// what was attached to it back above the prompt.
+    pub fn queued_back(&mut self, shown: String) -> String {
+        match self.queued_with.iter().rposition(|q| q.shown == shown) {
+            Some(i) => {
+                let q = self.queued_with.remove(i);
+                self.attached = Some(match self.attached.take() {
+                    Some(first) => first.and(q.attached),
+                    None => q.attached,
+                });
+                q.typed
+            }
+            None => shown,
+        }
+    }
 }
 
 /// How a turn of the agent ended.
@@ -471,6 +518,7 @@ impl AgentSession {
             rules: Vec::new(),
             compacting: false,
             queued: Vec::new(),
+            queued_with: Vec::new(),
             own_command: false,
             last_typed: None,
             secret_for: String::new(),

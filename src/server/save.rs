@@ -99,8 +99,11 @@ impl Server {
         // Secrets are taken out, as for the model. A line with one in it
         // is written without its colors (the text is no longer the cells').
         let scrubbed = self.scrubbed(&text.join("\n"));
-        let clean: Vec<String> = scrubbed.lines().map(str::to_string).collect();
-        // (The page is named after the command: none in that either.)
+        // (Line for line, an empty last one too: what was printed often
+        // ends in one, and the lines have to match up to keep their colors.)
+        let clean: Vec<String> = if text.is_empty() { Vec::new() } else { scrubbed.split('\n').map(str::to_string).collect() };
+        // (The page and the file are named after the command: none in
+        // those either.)
         let title = self.scrubbed(&rows.cmd);
         let content = if !html {
             format!("{}\n", scrubbed.trim_end())
@@ -112,7 +115,7 @@ impl Server {
             page(&title, &[], &[], &clean, &self.theme, self.cfg.theme_terminal)
         };
         let dir = self.save_dir();
-        match write_new(&dir, &rows.cmd, if html { "html" } else { "txt" }, &content) {
+        match write_new(&dir, &title, if html { "html" } else { "txt" }, &content) {
             Ok(path) => {
                 let shown = paths::tildify(&path.to_string_lossy());
                 self.copy_to_clipboard(path.to_string_lossy().into_owned());

@@ -2567,11 +2567,21 @@ fn draw_menu(s: &Server, th: &Theme, menu: &Menu, buf: &mut Buffer, hits: &mut V
     Clear.render(area, buf);
     Block::bordered().border_type(BorderType::Rounded).border_style(Style::default().fg(th.border).bg(th.bg)).style(base).render(area, buf);
     hits.push((area, Hit::Overlay));
-    for (i, (label, _)) in menu.items.iter().enumerate() {
-        let row = Rect::new(area.x + 1, area.y + 1 + i as u16, area.width.saturating_sub(2), 1);
-        if row.y + 1 >= area.y + area.height {
-            break;
+    // In a window too short for the whole menu: as many entries as fit,
+    // the chosen one among them, and on the frame which way there are
+    // more (to click; the wheel and the arrow keys go there too).
+    let (shown, n) = (area.height.saturating_sub(2) as usize, menu.items.len());
+    let first = if n > shown { menu.selected.min(n - 1).saturating_sub(shown.saturating_sub(1)).min(n - shown) } else { 0 };
+    for (more, label, my) in [(first > 0, " ▲ more ", area.y), (first + shown < n, " ▼ more ", area.y + area.height.saturating_sub(1))] {
+        if more && area.width as usize > width(label) + 2 {
+            let down = my != area.y;
+            let mx = (area.x + area.width).saturating_sub(width(label) as u16 + 2);
+            let stop = put(buf, mx, my, label, hover_bg(th, base.fg(th.accent2), s.ui.hover == Some(Hit::MenuMore(down))), area.x + area.width - 1);
+            hits.push((Rect::new(mx, my, stop - mx, 1), Hit::MenuMore(down)));
         }
+    }
+    for (i, (label, _)) in menu.items.iter().enumerate().skip(first).take(shown) {
+        let row = Rect::new(area.x + 1, area.y + 1 + (i - first) as u16, area.width.saturating_sub(2), 1);
         let chosen = i == menu.selected || s.ui.hover == Some(Hit::MenuItem(i));
         let style = if !chosen {
             base
