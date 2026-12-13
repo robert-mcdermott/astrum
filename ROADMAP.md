@@ -69,8 +69,13 @@ landing there as they are finished.
 | 13 | v0.13.0 | A file given to another machine, and its network used from this one (experimental) | Released 2026-11-18 |
 | 14 | v0.14.0 | The first contributions from outside | Released 2026-11-29 |
 | 15 | v0.15.0 | Getting text out, getting things back, and finding them | Released 2026-12-09 |
+| – | v0.15.1 | Keeping secrets out of saved commands and resuming in the right folder (between waves) | Planned |
+| 16 | v0.16.0 | Keeping a session safe across interruptions and several windows | Planned |
+| 17 | v0.17.0 | Finding past work, catching up and managing panes | Planned |
 
-Slices in later waves are a first cut and will be reshaped when each wave starts.
+The [priorities after 0.15.0](#priorities-after-0150) show which release
+and slice each recommendation belongs to. Slices in later waves are a
+first cut and will be reshaped when each wave starts.
 Ideas worth doing that no wave has taken yet are under [Future](#future), in
 order of priority; ideas looked at and set aside are in the
 [Parking lot](#parking-lot).
@@ -2158,7 +2163,8 @@ Planned on 2026-11-16. The owner had no complaint about the agent and
 asked for it to be read again as a whole: the provider clients, the turn
 loop, the system prompt and the tools. The design stands, and nothing
 here reworks it. Three gaps were found, and they are this wave; smaller
-ideas from the same reading are under [Future](#future), 8 to 10.
+ideas from the same reading are under [Future](#future), on running tools
+together, continuing a turn and reading a web page.
 
 What the reading found:
 
@@ -2449,7 +2455,7 @@ What was looked at before anything was built:
   off by default in current OpenSSH (the `~C` escape), sharing its
   connection is off by default too and means changing how the user's
   `ssh` runs, and a second connection has to sign in again. Put aside
-  for now: [Future](#future), 11.
+  for now under [Future](#future), on forwarding a port for an ordinary `ssh`.
 
 So this wave is for tabs on other machines.
 
@@ -2598,7 +2604,7 @@ Where this is going: wave 12 made one thing of another machine usable
 from this one, a port. The same line between the two can carry more,
 and each thing it carries takes away a reason to stop and set something
 up by hand. This wave takes the two the owner asked for; the others
-that were found are under [Future](#future), 12 to 17.
+that were found are under [Future](#future), on files, links, keys and ports.
 
 What was looked at before anything was planned:
 
@@ -2939,8 +2945,8 @@ Known before it starts:
   program of the user's run cannot be used this way. For that, Astrum
   running `ssh -D` itself and looking after it was thought of: it would
   work wherever `ssh` does and keep to what the server allows, and it
-  signs in a second time. Not planned; it belongs with [Future](#future),
-  11
+  signs in a second time. It belongs with the port forwarded for an
+  ordinary `ssh` under [Future](#future)
 - A proxy carried in Astrum's own line works where the server's `ssh`
   forbids forwarding. For one port of the machine itself that was a note
   in wave 12; for a network it is why slice 2 has a switch for whoever
@@ -3303,34 +3309,274 @@ window." Until now `/copy` gave the last reply whole, and that was all.
   test runs the Astrum being tested now, and the suite was run once more
   here with none installed
 
+## Priorities after 0.15.0
+
+From a review of the code and tests on 2026-12-13. For each possible
+loss of work, start with a test that shows what happens today. The two
+small fixes at priorities 1 and 3 can go out together in 0.15.1.
+Recovery, priority 2, comes first in wave 16 so there is time to try
+interrupting both a save and a restore.
+
+| Priority | What to do | Release | Slice |
+| --- | --- | --- | --- |
+| 1 | Keep secrets out of attachment labels and saved layouts | v0.15.1 | 1 |
+| 2 | Keep the last good save through a failed save or restore | v0.16.0 | 1 |
+| 3 | Resume commands only in the intended folder | v0.15.1 | 2 |
+| 4 | Keep two tabs or sessions from overwriting the same conversation | v0.16.0 | 2 |
+| 5 | Have just one server for each named session | v0.16.0 | 3 |
+| 6 | Keep command history reliable across sessions and long uptimes | v0.16.0 | 4 |
+| 7 | Measure responsiveness during saves and other work | v0.16.0 | 5 |
+| 8 | Search and reuse commands from the whole history | v0.17.0 | 1 |
+| 9 | See what happened while you were away | v0.17.0 | 2 |
+| 10 | Close a tab or pane and stop it immediately, by choice | v0.17.0 | 3 |
+
+The [six principles](#principles) apply to all three releases. Keep the
+usual shell, keys and appearance, the single binary and the choice of
+model. Give each new action a place in a menu and a way to reach it by
+keyboard. Keep the agent's permissions as they are and measure what the
+changes cost while typing and scrolling.
+
+## 0.15.1: keeping secrets out of saved commands and resuming in the right folder — planned
+
+A release between waves. Both fixes can be checked with the stand-ins
+for a model and for Claude Code in `tests/e2e.rs`.
+
+### Slice 1: what goes with a command
+
+- [ ] **Ask the agent about this command.** The text attached to the
+      question goes through the secret filter, but the label takes the
+      first 40 columns of the command as it was typed. Filter the whole
+      command before shortening it for the label. Use that label in the
+      panel, the message to the model and the saved conversation, even
+      when the question waits behind another
+- [ ] **Save this tab as a layout.** Use the same check for secrets as
+      **run again** on a restore. Omit a sensitive command and say
+      which pane it was in. Keep the folder, the split and the other
+      panes' commands. A replacement such as `[redacted]` must never
+      become part of a command that the layout runs
+- [ ] Apply the same secret checks to history and exported text and web
+      pages, including titles and file names. Leave what the shell
+      actually shows alone
+- [ ] Try a made-up secret at the start of a command and one crossing
+      the cut in the label. Check the request the model receives, the
+      conversation on disk and the layout saved and opened again
+
+### Slice 2: the folder a command was running in
+
+- [ ] If a restored pane's folder has gone, open the shell at home as
+      today, keep its scrollback where enabled and say which folder was
+      missing. Withhold **run again** and automatic Claude Code resume
+      there, as wave 9 already does for a layout's command
+- [ ] Before resuming automatically, check that the shell reached an
+      empty prompt in the intended folder. If that cannot be confirmed,
+      leave the decision to the user. A timeout alone must never send a
+      command. Typing or pasting first still calls it off
+- [ ] Try a missing folder, a startup file that changes folder, a shell
+      waiting for input before its first prompt and a normal restore
+      with `resume_claude` set to each of `ask`, `auto` and `off`
+
+### Slice 3: release prep, then the PR
+
+- [ ] Check an upgrade from 0.15.0 and a restore of what it saved. Run
+      the suite on macOS and both kinds of Linux
+- [ ] Version 0.15.1, changelog, README and website, including what a
+      saved layout leaves out and why a command may have stayed stopped
+
+## Wave 16 → v0.16.0: keeping a session safe across interruptions and several windows — planned
+
+Planned for `wave-16`. A session may be running for weeks, several
+windows may open it at once, and the machine may go down again while
+it is coming back. Each slice covers one way that can go wrong.
+
+### Slice 1: keep the last good save
+
+- [ ] **Save the layout and the panes together.** Today each file is
+      replaced in one step, but `session.json` can be new while some
+      of the panes it names are still old. Write changed panes under
+      fresh names, reuse unchanged ones and switch to the new layout
+      only once everything it needs is safely on disk. Only then may
+      files the previous layout needed be removed
+- [ ] **A restore interrupted.** Keep a remote pane's saved text while
+      waiting for its machine. A second restart before it answers must
+      still have that text. If the old shell is alive, use its screen.
+      If a fresh shell takes its place, put the saved text back once
+- [ ] If a save is unreadable or in an unfamiliar format, say so and
+      keep it available for recovery. If only some panes could be
+      opened, preserve the others' saved work before writing the
+      smaller session back
+- [ ] Say when saving keeps failing and when it works again, without
+      a notice at every attempt. Give the time of the last good save
+- [ ] Read sessions saved by 0.15.x. Keep every copy private and honor
+      `restore = "layout"`, `restore = "off"`, closing the last shell
+      and `astrum kill --forget` across all copies
+- [ ] Interrupt a save at each step, simulate a full disk, damage a
+      layout, fail to start one of several shells and restart twice
+      with the other machine unreachable. Check each pane's own text,
+      folder and position, including after panes have changed numbers
+
+### Slice 2: one writer for a conversation
+
+- [ ] Reserve a saved conversation while it is open, across named
+      sessions and for as long as a closed tab can be brought back.
+      Respect that reservation when deleting or clearing out old
+      conversations too
+- [ ] When it is open elsewhere, say where. Offer **Go to conversation**
+      (or bring back the closed tab) and **Continue in a copy**. The
+      copy gets its own file and takes no approvals or running work
+      with it
+- [ ] Try two sessions opening the same conversation at once, a close
+      followed by `/resume` in another tab and then undo, and a copy
+      continued on both sides. Check that an upgrade keeps ownership
+      and a crash or the end of the undo time releases it
+
+### Slice 3: one server for a named session
+
+- [ ] Settle which server owns the name before removing a stale socket,
+      as the keeper on another machine does in `src/remote/hold.rs`.
+      A second launch joins the one starting. Listing sessions must
+      never remove a socket another server has just taken
+- [ ] Keep ownership through `astrum upgrade`, including a move that
+      fails. A login service waiting for a session started by hand
+      should still take its turn when that session ends
+- [ ] Start several terminals together on a stopped session, with and
+      without the service. Check that all see the same server and shell,
+      and that another session can start independently
+
+### Slice 4: command history across sessions
+
+- [ ] Coordinate appending, pruning and `astrum history --forget` across
+      sessions. A command finishing during cleanup must survive exactly
+      once. Cleanup already under way must never put back deleted lines
+- [ ] Check `history_days` and the 50,000-command limit periodically
+      in a long-running session as well as at startup. Do the cleanup
+      away from the input loop. Keep the single JSONL file, its private
+      permissions and fields written by a later version
+- [ ] Try simultaneous writers, two cleanups and a deletion during a
+      cleanup. Advance the clock with a session still running. Check
+      `history_days = 0`, history turned off and commands meant to be
+      left out
+
+### Slice 5: what a key costs while other work goes on
+
+- [ ] Extend wave 4's measurements in a release build. Report the
+      median, 95th and 99th percentiles for a key to show, and how fast
+      output scrolls, alongside the existing checks in CI
+- [ ] Type during a save with full scrollback, a long agent conversation,
+      a file transfer and a busy forwarded port. Time opening and
+      filtering a full command history
+- [ ] Measure idle CPU and memory with 20 to 40 panes and look for
+      growth over repeated detaches and reattachments
+- [ ] Establish repeatable figures before setting limits. Move work off
+      the server loop where the measurements show a pause, then measure
+      again and repeat the interrupted-save tests
+
+### Slice 6: release prep, then the PR
+
+- [ ] Review the changes together. Try a live upgrade from 0.15.1,
+      a failed upgrade and a restart from disk with local and remote
+      panes, a watcher and more than one named session
+- [ ] Run the suite on macOS and both kinds of Linux. Record the speed
+      results, what was tried and what remains untried
+- [ ] Version 0.16.0, changelog, README, manual and website, including
+      how to recover a session and how to continue a conversation in a copy
+
+## Wave 17 → v0.17.0: finding past work, catching up and managing panes — planned
+
+Planned for `wave-17`. Build on the history and undo of wave 15 and the
+overview of wave 7. Keep the prompt free for typing when a terminal
+attaches. None of these actions needs a model.
+
+### Slice 1: finding and reusing a command
+
+- [ ] **History of commands…** (`Ctrl+B H` or `/ran words`). Search the
+      whole retained history, including later lines of a command. Apply
+      the filters before taking the newest of each command and limiting
+      how many matches to show. Today only the latest 2,000 distinct
+      commands reach the list
+- [ ] Offer **This folder and below**, **This machine**, **Failed** and
+      a date range, using the same history as `search_history`. Show
+      when and where a command ran, how long it took and how it ended
+- [ ] Copy just the command from the list or a completed command's menu.
+      Choosing it for reuse puts it at the prompt for editing. Only the
+      person at the prompt runs it. Keep the clipboard fallback where
+      the shell cannot take several lines safely
+- [ ] Try a match older than 2,000 other commands and one that failed
+      here and later succeeded elsewhere. Check both mouse and keys,
+      and measure typing with a full history as in wave 16
+- Consider pinning frequently used commands only if the filters leave
+  a need for it. A pin must respect expiry and `astrum history --forget`
+
+### Slice 2: while you were away
+
+- [ ] When the last interactive terminal leaves, keep a short list in
+      memory of what finishes, fails or needs an answer. Use the pane
+      and agent signals already collected, and include file transfers.
+      Respect muted panes and keep no extra copy of terminal output
+- [ ] On return, show a count such as **4 updates since you left** only
+      when there is news. Click it or choose **While you were away**
+      from the menu to open the list.
+      Show the time and tab. Click a row or press Enter to go there.
+      Dismiss it without losing a still-pending question
+- [ ] Take the list before drawing the first view clears the pane's
+      news. A `--watch` terminal neither ends the absence nor clears
+      the list. Test a quiet return, a second window, repeated events,
+      a pane that has since closed and an approval still waiting
+
+### Slice 3: close and stop now
+
+- [ ] Keep the usual close and `undo_close_secs` as they are. Where
+      undo is available, offer **Close and stop now** on the tab or
+      pane's menu, for instance to free a development server's port
+- [ ] Offer **Stop now** alongside **Undo** for the item just closed.
+      Name what will end and act only on that item, even if another
+      terminal closes something else while the menu is open
+- [ ] Check that the port is free, other closed panes can still be
+      brought back and `astrum run --wait` gets one reply. Check the last
+      tab, remote panes and `undo_close_secs = 0` still close as before
+
+### Slice 4: panes made the same size
+
+- [ ] Double-click a divider to give each side half the room, or choose
+      the same action from the pane's menu with the mouse or keys.
+      Leave other dividers, focus and the floating pane alone
+- [ ] Try nested splits and a small window. Respect minimum sizes and
+      keep the new proportions through an upgrade and a restore
+
+### Slice 5: release prep, then the PR
+
+- [ ] Check the menus and keys in narrow and wide windows, with tabs
+      above and at the side. Check the ordinary close, undo, attach
+      and history actions still work as they did in 0.16.0
+- [ ] Run the suite on macOS and both kinds of Linux, compare the speed
+      figures with wave 16 and try a live upgrade and a restore
+- [ ] Version 0.17.0, changelog, README, manual, help, updated pictures
+      and the website built with the new release
+
+Use these releases in everyday work before choosing the next wave.
+
 ## Future
 
-Ideas judged worth doing and not yet scheduled, in order of priority.
-They were first looked at after 0.6.1, against what other terminal
-workspaces offer, and most of them have since gone to waves 7,
-8 and 9 with their designs. When one is pulled into a wave it moves there
-as a slice, and the details here are where its design starts.
+Ideas for after wave 17, in order of priority. When one is chosen, its
+design moves with it into a slice.
 
-Each entry says what it would do, how it would work (the mouse first,
-then the keys), what in Astrum it builds on, and what to watch for.
-
-- **1. Typing into several panes at once.** For the same command on
-  several machines, in tabs on those machines or panes of one tab.
-  - **How.** A pane's right-click menu → "Type into every pane of this
-    tab", or Ctrl+click panes to choose them. While it is on, each pane
-    that receives has a bold border in the warning color, and the status
-    bar says `⌨ typing into 3 panes · stop` (click stop). Keys and
-    pastes go to all of them; clicks do not; the agent panel never does.
-    A paste of more than one line asks first.
-
-- **2. Letting every key through.** For a program inside a pane that
+- **1. Letting every key through.** For a program inside a pane that
   needs `Ctrl+B` or `Ctrl+Space` all the time, or a multiplexer run
   inside one. (Pressing the prefix twice already sends it once.) A
   key after the prefix lets every key through until it is turned off.
   While on, the status bar shows a lock chip at all times, and a click
   on it turns it off, so there is always a way out without a key.
 
-- **3. An Intel Mac release binary.** Releases have macOS on Apple silicon
+- **2. A file brought back.** The menu of a path in a tab on another
+  machine: save it to this machine, or open it here. The other direction
+  of wave 13's first slice.
+
+- **3. A turn that stops at a limit goes on.** A turn ends after 60
+  steps, and a reply cut off at the output limit fails the turn with
+  what was written. The step limit could be a setting
+  (`agent.max_steps`), and both stops could keep what there is and offer
+  a Continue button in the panel in place of typing "continue".
+
+- **4. An Intel Mac release binary.** Releases have macOS on Apple silicon
   and Linux on x86-64 and ARM64; an Intel Mac builds from source, a known
   limitation since 0.4.0. The release workflow's macOS job could also
   build for `x86_64-apple-darwin` on the same runner (`rustup target add`,
@@ -3339,7 +3585,7 @@ then the keys), what in Astrum it builds on, and what to watch for.
   tested on the runner under Rosetta only. Worth doing only if someone
   with an Intel Mac would use Astrum.
 
-- **4. Passing what needs you up to the terminal.** Since wave 7, panes
+- **5. Passing what needs you up to the terminal.** Since wave 7, panes
   say they need you (`src/signal.rs`); a terminal that itself understands
   the program-status sequence (`ESC ] 7501`) could be told the most urgent
   state of the whole session, to show on its own tab or window.
@@ -3352,34 +3598,15 @@ then the keys), what in Astrum it builds on, and what to watch for.
     (the texts are cleaned as they are for the list). Untried until a
     terminal at hand understands the sequence.
 
-- **5. A project's own layout.** A `.astrum/layout.toml` in a project
-  (layouts themselves are in wave 9). When a shell enters the folder, the
-  status bar offers to open it. Before its commands run the first time, a
-  card shows the file and asks: run once, always for this file, or never.
-  Trust is kept by the file's path and a SHA-256 of its contents, so any
-  change asks again. A file not owned by you, writable by others, or
-  larger than 64 KiB is refused. Left out of wave 9 on purpose: it runs
-  commands that came with a repository, and its rules want a review of
-  their own.
-
-- **6. A running session as an MCP server.** What `astrum list` and
-  `astrum capture` give (wave 9), read-only, for agents outside Astrum.
-
-- **7. Tools asked for together, run together.** A model often asks for
+- **6. Tools asked for together, run together.** A model often asks for
   several files or searches in one reply; they are run one after the
   other. Those that only read (`read_file`, `find_files`,
   `search_files`) could run at the same time, their results given back
   in the order asked. Anything that asks for approval, changes a file or
-  uses the shell stays in turn. Speed only: nothing the agent can do
-  changes. Seen in the reading before wave 11.
+  uses the shell stays in turn. Measure the time saved on real
+  turns and the cost to typing in another pane before taking this on.
 
-- **8. A turn that stops at a limit goes on.** A turn ends after 60
-  steps, and a reply cut off at the output limit fails the turn with
-  what was written. The step limit could be a setting
-  (`agent.max_steps`), and both stops could keep what there is and offer
-  a Continue button in the panel in place of typing "continue".
-
-- **9. Reading a web page.** The agent cannot look something up unless
+- **7. Reading a web page.** The agent cannot look something up unless
   an MCP server gives it the means. A read-only tool that fetches one
   address and gives back its text, clipped like any other output.
   - **What to get right.** A page is somebody else's text and may try to
@@ -3388,14 +3615,14 @@ then the keys), what in Astrum it builds on, and what to watch for.
     as commands. An address is a place a secret could leak to, so the
     secret filter reads it before it is sent.
 
-- **10. A port forwarded for an `ssh` typed in an ordinary tab.** Wave 12
+- **8. A port forwarded for an `ssh` typed in an ordinary tab.** Wave 12
   does it for tabs on other machines. For a plain `ssh` the way would be
   a second connection made from the pane's own `ssh` command line, shown
   in a floating pane when it has to ask for a password; or an offer to
   open the machine as a tab of its own. Looked at before wave 12 and put
   aside: see there for why it is the harder case.
 
-- **11. A link or a sign-in started on another machine opens here.**
+- **9. A link or a sign-in started on another machine opens here.**
   Looked at for wave 13. Programs there that open a browser (`gh auth
   login`, `aws sso login`, a notebook) have none to open, and the address
   they wait at afterwards is that machine's own. Shells there would be
@@ -3405,27 +3632,55 @@ then the keys), what in Astrum it builds on, and what to watch for.
   here, so it is shown and asked, or limited to shells of a tab that is
   in front.
 
-- **12. The user's keys, in shells on another machine.** Such shells
+- **10. The user's keys, in shells on another machine.** Such shells
   belong to no one connection and so have no agent forwarding: `git
   push` from there needs a key there. Astrum could carry the key agent
   over the link while it is connected. By choice, a machine at a time,
   and said on the status bar: whoever is root there can use the keys for
   as long as it is on.
 
-- **13. A port chosen from those that are listening.** "Forward a port…"
+- **11. A port chosen from those that are listening.** "Forward a port…"
   shows what is listening there now, to click. (Not the offer made
   unasked that was put aside in wave 12: a list the user opens.)
 
-- **14. A file brought back.** The menu of a path in a tab on another
-  machine: save it to this machine, or open it here. The other direction
-  of wave 13's first slice.
-
-- **15. Ports that come back.** Ports written down for a machine and
+- **12. Ports that come back.** Ports written down for a machine and
   forwarded when its tab opens, and those of a session forwarded again
   when it is restarted (left undone in wave 12).
 
-- **16. A port here, used from there.** `ssh -R`'s work: a model server
+- **13. A port here, used from there.** `ssh -R`'s work: a model server
   or a database on this machine, for a program on the other.
+
+### Deferred
+
+These three need a closer look at where commands can run or who can
+read a pane before they are taken into a wave.
+
+- **14. A project's own layout.** A `.astrum/layout.toml` in a project
+  (layouts themselves are in wave 9). When a shell enters the folder, the
+  status bar offers to open it. Before its commands run the first time, a
+  card shows the file and asks: run once, always for this file, or never.
+  Trust is kept by the file's path and a SHA-256 of its contents, so any
+  change asks again. A file not owned by you, writable by others, or
+  larger than 64 KiB is refused. Left out of wave 9 on purpose: it runs
+  commands that came with a repository, and its rules want a review of
+  their own.
+
+- **15. Typing into several panes at once.** The same command on several
+  machines, or in several panes of one tab. A shell may be at a prompt
+  while another is asking for a password or running a program. Even a
+  pane that was ready when chosen can have changed since.
+  - Start, if wanted, with one command shown for review alongside the
+    panes and machines chosen to receive it. Check each prompt again
+    before inserting the line for editing. Keep the agent panel out of
+    it and honor machines marked careful.
+  - Leave continuous broadcasting for a separate decision. The original
+    idea was to select panes from a menu or with Ctrl+click, give each
+    a warning border and show a count and a stop button at all times.
+
+- **16. A running session as an MCP server.** What `astrum list` and
+  `astrum capture` give (wave 9), read-only, for agents outside Astrum.
+  Even a read-only connection would share what is on screen. Decide
+  first which panes a user can share and how to end that access.
 
 ## Parking lot
 
@@ -3504,11 +3759,10 @@ what it would give, and why it waited.
   that look turned up and wave 15 did not take. None was turned down;
   each waits for the wave before it to be lived with, or for someone to
   ask.
-  - **More to do with a command.** On a command's menu: run it again,
-    copy its line alone, show only the lines of its output that match
-    some text. And how long it ran and when, said on the status bar and
-    in that menu. Small, and stands on what wave 7 records of each
-    command. Waited: wave 15 already adds three entries to that menu.
+  - **Filter one command's output.** Show only the lines that match
+    some text. Wave 17 takes copying and reusing the command and showing
+    when it ran and for how long. Filtering what it printed can wait
+    until the changes to the menu have been tried.
   - **The command that printed what is on screen, kept in view.** While
     a long output is scrolled through, its command line stays on the
     pane's top row; a click goes to where it starts. Waited: it draws
@@ -3539,16 +3793,10 @@ what it would give, and why it waited.
     (a sequence of their own, signed for the pane). Honoring it would
     make **run again** right for any of them, as it is for Claude Code
     since 0.14. Waited: no program at hand sends it yet.
-  - **Panes made the same size.** A double-click on a divider, or an
-    entry on a pane's menu. Small; nobody has asked.
   - **Choosing what the status bar shows.** It is crowded while an agent
     works in a narrow window. A row in the settings for each thing on
     it. Waited: what gives way first is already chosen with care, and a
     setting for each chip is a lot of settings.
-  - **"While you were away."** On attaching to a session that was left
-    running: a card of what finished, what failed and what is asking,
-    each to be clicked. Everything it needs is recorded since wave 7.
-    Only a terminal that keeps running can offer this.
   - **"Tell me when…"** On a pane's menu: tell me when this pane prints
     some text, or has printed nothing for a while; and, if wanted, what
     the agent is to do then. `watch` grown from one command to a pane.
