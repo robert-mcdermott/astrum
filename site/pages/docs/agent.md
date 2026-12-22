@@ -386,6 +386,13 @@ It looks for:
 The agent is told that this happens, and to work with where a secret lives (a
 file, a variable) rather than with its value.
 
+Because the agent sees the note and not the value, it could write the note
+back into the file in place of your key. Astrum does not let it: a change that
+would put such a note into a file with a secret in it is refused, at every
+autonomy level and on other machines too, and the agent is told to edit around
+that line or leave it to you. This goes for its own file tools; what a command
+it runs will write (`cat > .env`) cannot be told beforehand.
+
 It is deliberately cautious about code, so that `token = get_token()` stays
 readable, which means a secret that looks like an ordinary word in an ordinary
 assignment can get through. Treat it as a safety net, not a guarantee. What

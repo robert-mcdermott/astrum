@@ -44,6 +44,8 @@ A pane whose folder is not there still opens, in your home folder, but its comma
 
 Right-click a tab → **Save this tab as a layout…**, and give the layout a name. What is saved is the tab's name, how it is split, the folder each pane is in, and the command running in each pane now, if one is. Saving to a layout that exists adds the tab to it, or replaces the tab of the same name in it; so a layout of several tabs is saved a tab at a time.
 
+A command with a password or a key written out in it (`PGPASSWORD=… psql`, `--token …`) is left out, because the file stays on disk and may be shared. The message on saving names the program and its folder; the pane itself, its folder and its place in the split are saved. A command that takes the value from somewhere else, such as `--token $TOKEN`, gives nothing away and is saved as it is. So to have such a command in a layout, put its secret in a variable or a file.
+
 The file is plain text: open it and change it as you like.
 
 ## The file

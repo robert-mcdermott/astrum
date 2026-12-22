@@ -69,7 +69,7 @@ landing there as they are finished.
 | 13 | v0.13.0 | A file given to another machine, and its network used from this one (experimental) | Released 2026-11-18 |
 | 14 | v0.14.0 | The first contributions from outside | Released 2026-11-29 |
 | 15 | v0.15.0 | Getting text out, getting things back, and finding them | Released 2026-12-09 |
-| – | v0.15.1 | Keeping secrets out of saved commands, and what a restore must not lose (between waves) | Planned |
+| – | v0.15.1 | Keeping secrets out of saved commands, and what a restore must not lose (between waves) | In progress |
 | 16 | v0.16.0 | Keeping a session safe across interruptions and several windows | Planned |
 | 17 | v0.17.0 | Finding past work, catching up and managing panes | Planned |
 
@@ -3362,7 +3362,7 @@ model. Give each new action a place in a menu and a way to reach it by
 keyboard. Keep the agent's permissions as they are and measure what the
 changes cost while typing and scrolling.
 
-## 0.15.1: keeping secrets out of saved commands, and what a restore must not lose — planned
+## 0.15.1: keeping secrets out of saved commands, and what a restore must not lose — in progress
 
 A release between waves: six small fixes, each with a test of its own.
 All can be checked with the stand-ins for a model, for Claude Code and
@@ -3370,18 +3370,20 @@ for another machine in `tests/e2e.rs`.
 
 ### Slice 1: secrets, neither given away nor lost
 
-- [ ] **Ask the agent about this command.** The text attached to the
-      question goes through the secret filter, but the label takes the
-      first 40 columns of the command as it was typed. Filter the whole
-      command before shortening it for the label. Use that label in the
-      panel, the message to the model and the saved conversation, even
-      when the question waits behind another
-- [ ] **Save this tab as a layout.** Leave out a command that has a
-      secret in it and say which pane it was in. Keep the folder, the
-      split and the other panes' commands. A replacement such as
-      `[redacted]` must never become part of a command that the layout
-      runs
-- [ ] The check for a layout is narrower than the one **run again** has.
+- [x] **Ask the agent about this command.** The text attached to the
+      question went through the secret filter, but the label took the
+      first 40 columns of the command as it was typed. The whole command
+      is now filtered before it is shortened for the label, which is the
+      one in the panel, the message to the model and the saved
+      conversation, even when the question waits behind another. The
+      same goes for what Explain, Fix and Watch say they are about
+- [x] **Save this tab as a layout.** A command that has a
+      secret in it is left out, and the program and its folder are
+      named. The folder, the split and the other panes' commands are
+      kept. A replacement such as `[redacted]` never becomes part of a
+      command that the layout runs. The tab is then saved under its
+      folder's name: what it calls itself can be a piece of the command
+- [x] The check for a layout is narrower than the one **run again** has.
       That one goes by words alone (`auth`, `pass`, `token`), which is
       right for an offer nobody asked for; a layout is saved on purpose,
       and would lose `npm run dev:auth` and `gh auth status`, which it
@@ -3389,15 +3391,19 @@ for another machine in `tests/e2e.rs`.
       to a name that says secret (`PGPASSWORD=…`, `--password …`,
       `--token …`). A value that is a variable (`--token $TOKEN`) is no
       secret and stays
-- [ ] **A real secret is not written over with a note.** When the agent
-      changes a file and the new text has a note of the filter's that
-      the file did not have, change nothing and tell the agent why: the
-      value was hidden from it, so it is to edit around that line, or
-      leave it to the user. This goes for the whole file written anew
-      and for an edit, at every autonomy level (autopilot writes without
-      showing the change first), and for files on another machine. A
-      file that has such notes already can still be changed
-- [ ] Try a made-up secret at the start of a command and one crossing
+- [x] **A real secret is not written over with a note.** When the
+      agent changes a file that has a secret in it, and the new text
+      has more of the filter's notes than the file had, nothing is
+      changed and the agent is told why: the value was hidden from it,
+      so it is to edit around that line, or leave it to the user. This
+      goes for the whole file written anew and for an edit, at every
+      autonomy level (autopilot writes without showing the change
+      first), and for files on another machine. A file that has such
+      notes already can still be changed, and one with no secret in
+      it, or a new one, is written, with a word on what the note is.
+      Tried before the change: on autopilot the agent did replace a
+      real `.env` with the notes, and reported success
+- [x] Try a made-up secret at the start of a command and one crossing
       the cut in the label. Check the request the model receives, the
       conversation on disk and the layout saved and opened again, and
       that the ordinary commands above are still saved. Have the agent
@@ -3412,39 +3418,47 @@ for another machine in `tests/e2e.rs`.
 
 ### Slice 2: a folder that has gone
 
-- [ ] If a restored pane's folder has gone, open the shell at home as
+- [x] If a restored pane's folder has gone, open the shell at home as
       today, keep its scrollback where enabled and say which folder was
       missing and what was running there. Withhold **run again** and the
       resuming of Claude Code, as wave 9 already does for a layout's
       command
-- [ ] Try it with `resume_claude` set to each of `ask`, `auto` and
+- [x] A program that went to another machine (`ssh`) says it is in a
+      folder of that one's, which is not here and has not gone. So the
+      folder a command was started in is saved as well, and the shell
+      starts there; and a command that goes to another machine is
+      offered again as before, one saved by 0.15.0 too
+- [x] Try it with `resume_claude` set to each of `ask`, `auto` and
       `off`, and a restore with every folder in place, which must be as
       it was
 
 ### Slice 3: what a restore must not lose
 
-- [ ] **A save that cannot be read,** or is of a version this Astrum
-      does not know. Put it aside, under a name no session can have, and
-      say so and where it is; then start the new session. Today the new
-      one is written over it. `astrum kill --forget` and
-      `restore = "off"` clear away what was put aside as well
-- [ ] This goes out before wave 16 because wave 16 may change what is
+- [x] **A save that cannot be read,** or is of a version this Astrum
+      does not know. Put it aside, under a name no session can have,
+      and say so and where it is, in the new session's first pane,
+      where it stays to be read. Before, the new one was written over
+      it. `astrum kill --forget` and `restore = "off"` clear away what
+      was put aside as well
+- [x] This goes out before wave 16 because wave 16 may change what is
       saved: whoever goes back from 0.16 to 0.15.1 must find their
       session kept, if not opened
-- [ ] **A pane whose machine has not answered yet.** Until it does, what
+- [x] **A pane whose machine has not answered yet.** Until it does, what
       is saved for the pane is the text it had, not the empty screen it
       shows while it waits. If the old shell turns out to be alive, its
       own screen is used, and if a fresh one takes its place the text is
-      put back once, both as today
-- [ ] Try a save cut short, one of a later version, and two restarts
+      put back once, both as before. The text also comes through a move
+      onto a new Astrum, which lost it
+- [x] Try a save cut short, one of a later version, and two restarts
       with the other machine out of reach
 
 ### Slice 4: release prep, then the PR
 
-- [ ] Check an upgrade from 0.15.0 and a restore of what it saved. Run
-      the suite on macOS and both kinds of Linux, and once here with no
-      `astrum` installed
-- [ ] Version 0.15.1, changelog, README and website, including what a
+- [x] Check an upgrade from 0.15.0 and a restore of what it saved, and
+      go back to 0.15.0 with what 0.15.1 saved. Run the suite once here
+      with no `astrum` installed
+- [ ] Run the suite on macOS and both kinds of Linux (on the PR)
+- [x] Version 0.15.1, changelog, README and website, including what a
       saved layout leaves out, why a command may not be offered again,
       why the agent may be refused a change to a file with a secret in
       it and where a save that could not be read is kept
