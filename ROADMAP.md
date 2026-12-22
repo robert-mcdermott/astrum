@@ -3332,6 +3332,10 @@ From a review of the code and tests on 2026-12-13, read again on
 - Five servers started at once for one name: in 2 tries of 120, more
   than one stayed
 
+One more was found by reading the code and has not been tried yet: the
+agent, given a file with its secrets hidden, can write the whole file
+back with the note `[redacted: secret]` where the real value was.
+
 For each possible loss of work, start with a test that shows what
 happens today. What is small and can lose work or give away a secret
 goes out in 0.15.1. Wave 16 begins with measuring, so that what its
@@ -3339,7 +3343,7 @@ changes cost can be told from what was there before.
 
 | Priority | What to do | Release | Slice |
 | --- | --- | --- | --- |
-| 1 | Keep secrets out of attachment labels and saved layouts | v0.15.1 | 1 |
+| 1 | Keep secrets out of labels and layouts, and the real ones in their files | v0.15.1 | 1 |
 | 2 | Offer no command again where its folder has gone | v0.15.1 | 2 |
 | 3 | Keep a save that cannot be read, and a waiting pane's text | v0.15.1 | 3 |
 | 4 | Measure responsiveness before the way of saving changes | v0.16.0 | 1 |
@@ -3360,11 +3364,11 @@ changes cost while typing and scrolling.
 
 ## 0.15.1: keeping secrets out of saved commands, and what a restore must not lose — planned
 
-A release between waves: five small fixes, each with a test of its own.
+A release between waves: six small fixes, each with a test of its own.
 All can be checked with the stand-ins for a model, for Claude Code and
 for another machine in `tests/e2e.rs`.
 
-### Slice 1: what goes with a command
+### Slice 1: secrets, neither given away nor lost
 
 - [ ] **Ask the agent about this command.** The text attached to the
       question goes through the secret filter, but the label takes the
@@ -3385,10 +3389,23 @@ for another machine in `tests/e2e.rs`.
       to a name that says secret (`PGPASSWORD=…`, `--password …`,
       `--token …`). A value that is a variable (`--token $TOKEN`) is no
       secret and stays
+- [ ] **A real secret is not written over with a note.** When the agent
+      changes a file and the new text has a note of the filter's that
+      the file did not have, change nothing and tell the agent why: the
+      value was hidden from it, so it is to edit around that line, or
+      leave it to the user. This goes for the whole file written anew
+      and for an edit, at every autonomy level (autopilot writes without
+      showing the change first), and for files on another machine. A
+      file that has such notes already can still be changed
 - [ ] Try a made-up secret at the start of a command and one crossing
       the cut in the label. Check the request the model receives, the
       conversation on disk and the layout saved and opened again, and
-      that the ordinary commands above are still saved
+      that the ordinary commands above are still saved. Have the agent
+      read a `.env` file and write it back whole, and edit another line
+      of it, on autopilot and with approval: the secret must still be
+      there after each
+- Not covered: a command of the agent's that writes such a file itself
+  (`cat > .env`). What a command will write cannot be told beforehand
 - Looked at, with nothing to do: the history of commands and what is
   saved as text or as a web page are filtered already, titles and file
   names with them
@@ -3428,8 +3445,9 @@ for another machine in `tests/e2e.rs`.
       the suite on macOS and both kinds of Linux, and once here with no
       `astrum` installed
 - [ ] Version 0.15.1, changelog, README and website, including what a
-      saved layout leaves out, why a command may not be offered again
-      and where a save that could not be read is kept
+      saved layout leaves out, why a command may not be offered again,
+      why the agent may be refused a change to a file with a secret in
+      it and where a save that could not be read is kept
 
 ## Wave 16 → v0.16.0: keeping a session safe across interruptions and several windows — planned
 
