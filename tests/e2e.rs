@@ -806,7 +806,10 @@ fn the_tabs_can_be_a_list_down_the_side_that_folds() {
     c.click(col + 2, row);
     c.wait_for("in a list down the side");
     c.send(b"\x1b");
-    c.wait_until("the list at the left", |c| c.lines()[0].starts_with(" ✦ main ▾") && c.lines()[1].starts_with(" 1 "));
+    // (The list is there while the settings are still open over it. What is
+    // typed before they have closed would go to them: Esc and a letter that
+    // arrive together are Alt and that letter.)
+    c.wait_until("the settings closed, the list at the left", |c| !c.text().contains("╭ Settings") && c.lines()[0].starts_with(" ✦ main ▾") && c.lines()[1].starts_with(" 1 "));
     assert!(std::fs::read_to_string(sb.root.join("cfg/state.toml")).unwrap().contains("tabs = \"side\""));
     // The shell has the row the bar had, and the columns the list leaves it.
     c.send(b"clear; echo size-$(tput cols)x$(tput lines)\r");
