@@ -69,7 +69,7 @@ landing there as they are finished.
 | 13 | v0.13.0 | A file given to another machine, and its network used from this one (experimental) | Released 2026-11-18 |
 | 14 | v0.14.0 | The first contributions from outside | Released 2026-11-29 |
 | 15 | v0.15.0 | Getting text out, getting things back, and finding them | Released 2026-12-09 |
-| – | v0.15.1 | Keeping secrets out of saved commands and resuming in the right folder (between waves) | Planned |
+| – | v0.15.1 | Keeping secrets out of saved commands, and what a restore must not lose (between waves) | Planned |
 | 16 | v0.16.0 | Keeping a session safe across interruptions and several windows | Planned |
 | 17 | v0.17.0 | Finding past work, catching up and managing panes | Planned |
 
@@ -3311,24 +3311,46 @@ window." Until now `/copy` gave the last reply whole, and that was all.
 
 ## Priorities after 0.15.0
 
-From a review of the code and tests on 2026-12-13. For each possible
-loss of work, start with a test that shows what happens today. The two
-small fixes at priorities 1 and 3 can go out together in 0.15.1.
-Recovery, priority 2, comes first in wave 16 so there is time to try
-interrupting both a save and a restore.
+From a review of the code and tests on 2026-12-13, read again on
+2026-12-21, when its main findings were tried on the build of 0.15.0:
+
+- A token in a command reached the model, and the saved conversation, in
+  the label of "Ask the agent about this command". The text attached
+  under it was filtered
+- A session stopped and started again while its other machine could not
+  be reached: what the pane there had shown was gone from the disk about
+  a second later, and from the screen for good after one more restart
+- A `session.json` cut short, and one of a later version, were each
+  replaced by a new, empty session, and nothing was said
+- A command that had run in a folder since deleted was offered again,
+  and a click ran it in the home folder
+- After a restore the panes are numbered from 1 again, and their files
+  are named by number: the third tab's text went into the file that had
+  held the second's
+- A tab closed by hand, its conversation resumed in another and the
+  close undone: two tabs writing to one conversation
+- Five servers started at once for one name: in 2 tries of 120, more
+  than one stayed
+
+For each possible loss of work, start with a test that shows what
+happens today. What is small and can lose work or give away a secret
+goes out in 0.15.1. Wave 16 begins with measuring, so that what its
+changes cost can be told from what was there before.
 
 | Priority | What to do | Release | Slice |
 | --- | --- | --- | --- |
 | 1 | Keep secrets out of attachment labels and saved layouts | v0.15.1 | 1 |
-| 2 | Keep the last good save through a failed save or restore | v0.16.0 | 1 |
-| 3 | Resume commands only in the intended folder | v0.15.1 | 2 |
-| 4 | Keep two tabs or sessions from overwriting the same conversation | v0.16.0 | 2 |
-| 5 | Have just one server for each named session | v0.16.0 | 3 |
-| 6 | Keep command history reliable across sessions and long uptimes | v0.16.0 | 4 |
-| 7 | Measure responsiveness during saves and other work | v0.16.0 | 5 |
-| 8 | Search and reuse commands from the whole history | v0.17.0 | 1 |
-| 9 | See what happened while you were away | v0.17.0 | 2 |
-| 10 | Close a tab or pane and stop it immediately, by choice | v0.17.0 | 3 |
+| 2 | Offer no command again where its folder has gone | v0.15.1 | 2 |
+| 3 | Keep a save that cannot be read, and a waiting pane's text | v0.15.1 | 3 |
+| 4 | Measure responsiveness before the way of saving changes | v0.16.0 | 1 |
+| 5 | Keep the last good save through a failed save or restore | v0.16.0 | 2 |
+| 6 | Type a command by itself only at the prompt it was meant for | v0.16.0 | 3 |
+| 7 | Keep two tabs or sessions from overwriting the same conversation | v0.16.0 | 4 |
+| 8 | Have just one server for each named session | v0.16.0 | 5 |
+| 9 | Keep command history reliable across sessions and long uptimes | v0.16.0 | 6 |
+| 10 | Search and reuse commands from the whole history | v0.17.0 | 1 |
+| 11 | See what happened while you were away | v0.17.0 | 2 |
+| 12 | Close a tab or pane and stop it immediately, by choice | v0.17.0 | 3 |
 
 The [six principles](#principles) apply to all three releases. Keep the
 usual shell, keys and appearance, the single binary and the choice of
@@ -3336,10 +3358,11 @@ model. Give each new action a place in a menu and a way to reach it by
 keyboard. Keep the agent's permissions as they are and measure what the
 changes cost while typing and scrolling.
 
-## 0.15.1: keeping secrets out of saved commands and resuming in the right folder — planned
+## 0.15.1: keeping secrets out of saved commands, and what a restore must not lose — planned
 
-A release between waves. Both fixes can be checked with the stand-ins
-for a model and for Claude Code in `tests/e2e.rs`.
+A release between waves: five small fixes, each with a test of its own.
+All can be checked with the stand-ins for a model, for Claude Code and
+for another machine in `tests/e2e.rs`.
 
 ### Slice 1: what goes with a command
 
@@ -3349,76 +3372,148 @@ for a model and for Claude Code in `tests/e2e.rs`.
       command before shortening it for the label. Use that label in the
       panel, the message to the model and the saved conversation, even
       when the question waits behind another
-- [ ] **Save this tab as a layout.** Use the same check for secrets as
-      **run again** on a restore. Omit a sensitive command and say
-      which pane it was in. Keep the folder, the split and the other
-      panes' commands. A replacement such as `[redacted]` must never
-      become part of a command that the layout runs
-- [ ] Apply the same secret checks to history and exported text and web
-      pages, including titles and file names. Leave what the shell
-      actually shows alone
+- [ ] **Save this tab as a layout.** Leave out a command that has a
+      secret in it and say which pane it was in. Keep the folder, the
+      split and the other panes' commands. A replacement such as
+      `[redacted]` must never become part of a command that the layout
+      runs
+- [ ] The check for a layout is narrower than the one **run again** has.
+      That one goes by words alone (`auth`, `pass`, `token`), which is
+      right for an offer nobody asked for; a layout is saved on purpose,
+      and would lose `npm run dev:auth` and `gh auth status`, which it
+      keeps today. For a layout: what the filter finds, and a value given
+      to a name that says secret (`PGPASSWORD=…`, `--password …`,
+      `--token …`). A value that is a variable (`--token $TOKEN`) is no
+      secret and stays
 - [ ] Try a made-up secret at the start of a command and one crossing
       the cut in the label. Check the request the model receives, the
-      conversation on disk and the layout saved and opened again
+      conversation on disk and the layout saved and opened again, and
+      that the ordinary commands above are still saved
+- Looked at, with nothing to do: the history of commands and what is
+  saved as text or as a web page are filtered already, titles and file
+  names with them
 
-### Slice 2: the folder a command was running in
+### Slice 2: a folder that has gone
 
 - [ ] If a restored pane's folder has gone, open the shell at home as
       today, keep its scrollback where enabled and say which folder was
-      missing. Withhold **run again** and automatic Claude Code resume
-      there, as wave 9 already does for a layout's command
-- [ ] Before resuming automatically, check that the shell reached an
-      empty prompt in the intended folder. If that cannot be confirmed,
-      leave the decision to the user. A timeout alone must never send a
-      command. Typing or pasting first still calls it off
-- [ ] Try a missing folder, a startup file that changes folder, a shell
-      waiting for input before its first prompt and a normal restore
-      with `resume_claude` set to each of `ask`, `auto` and `off`
+      missing and what was running there. Withhold **run again** and the
+      resuming of Claude Code, as wave 9 already does for a layout's
+      command
+- [ ] Try it with `resume_claude` set to each of `ask`, `auto` and
+      `off`, and a restore with every folder in place, which must be as
+      it was
 
-### Slice 3: release prep, then the PR
+### Slice 3: what a restore must not lose
+
+- [ ] **A save that cannot be read,** or is of a version this Astrum
+      does not know. Put it aside, under a name no session can have, and
+      say so and where it is; then start the new session. Today the new
+      one is written over it. `astrum kill --forget` and
+      `restore = "off"` clear away what was put aside as well
+- [ ] This goes out before wave 16 because wave 16 may change what is
+      saved: whoever goes back from 0.16 to 0.15.1 must find their
+      session kept, if not opened
+- [ ] **A pane whose machine has not answered yet.** Until it does, what
+      is saved for the pane is the text it had, not the empty screen it
+      shows while it waits. If the old shell turns out to be alive, its
+      own screen is used, and if a fresh one takes its place the text is
+      put back once, both as today
+- [ ] Try a save cut short, one of a later version, and two restarts
+      with the other machine out of reach
+
+### Slice 4: release prep, then the PR
 
 - [ ] Check an upgrade from 0.15.0 and a restore of what it saved. Run
-      the suite on macOS and both kinds of Linux
+      the suite on macOS and both kinds of Linux, and once here with no
+      `astrum` installed
 - [ ] Version 0.15.1, changelog, README and website, including what a
-      saved layout leaves out and why a command may have stayed stopped
+      saved layout leaves out, why a command may not be offered again
+      and where a save that could not be read is kept
 
 ## Wave 16 → v0.16.0: keeping a session safe across interruptions and several windows — planned
 
 Planned for `wave-16`. A session may be running for weeks, several
 windows may open it at once, and the machine may go down again while
-it is coming back. Each slice covers one way that can go wrong.
+it is coming back. The first slice measures; each of the others covers
+one way that can go wrong.
 
-### Slice 1: keep the last good save
+### Slice 1: what a key costs while other work goes on
 
-- [ ] **Save the layout and the panes together.** Today each file is
-      replaced in one step, but `session.json` can be new while some
-      of the panes it names are still old. Write changed panes under
-      fresh names, reuse unchanged ones and switch to the new layout
-      only once everything it needs is safely on disk. Only then may
-      files the previous layout needed be removed
-- [ ] **A restore interrupted.** Keep a remote pane's saved text while
-      waiting for its machine. A second restart before it answers must
-      still have that text. If the old shell is alive, use its screen.
-      If a fresh shell takes its place, put the saved text back once
-- [ ] If a save is unreadable or in an unfamiliar format, say so and
-      keep it available for recovery. If only some panes could be
-      opened, preserve the others' saved work before writing the
-      smaller session back
+First, because a save is written on the server's own loop, the one that
+answers keys, and slices 2 and 4 make it do more there. Without figures
+from before, a pause could not be told from one that was always there.
+
+- [ ] Extend wave 4's measurements in a release build. Report the
+      median, 95th and 99th percentiles for a key to show, and how fast
+      output scrolls, alongside the existing checks in CI
+- [ ] Type during a save with full scrollback, a long agent conversation,
+      a file transfer and a busy forwarded port. Time opening and
+      filtering a full command history
+- [ ] Measure idle CPU and memory with 20 to 40 panes and look for
+      growth over repeated detaches and reattachments
+- [ ] Establish repeatable figures before setting limits, and write them
+      down here. Move work off the server loop where they show a pause
+
+### Slice 2: keep the last good save
+
+- [ ] **No number used twice.** A pane's file is named by its number, and
+      a restored session counts from 1 again, so its first save writes
+      one pane's text over another's. Count on from the highest number
+      in the save instead. Every pane brought back then has a file name
+      of its own, and what the old layout names stays as it was until
+      the new layout is in place
+- [ ] **In this order:** the panes' text, then `session.json`, then the
+      files nothing names any more are removed. If any of it could not
+      be written, nothing is removed. (The order is of no use without
+      the numbers above: it would write over the old panes sooner.)
+- [ ] Then interrupt it, and see if that is enough. A pane's file a
+      little newer than the layout does no harm, being that pane's own.
+      Only if the tests show something still lost: whole saves kept side
+      by side, with a switch from one to the next
+- [ ] If only some panes could be opened, preserve the others' saved
+      work before writing the smaller session back
 - [ ] Say when saving keeps failing and when it works again, without
-      a notice at every attempt. Give the time of the last good save
+      a notice at every attempt. Give the time of the last good save.
+      Today it is said only in the server's log
+- [ ] **The same care for the rest.** A conversation is put in place of
+      the old one without being forced to the disk first, as a session
+      is, so a power cut can leave it empty. A layout is written over
+      where it lies. Bring both to what a session's files have; a layout
+      that is a link (into a folder of dotfiles, say) stays one
 - [ ] Read sessions saved by 0.15.x. Keep every copy private and honor
       `restore = "layout"`, `restore = "off"`, closing the last shell
       and `astrum kill --forget` across all copies
-- [ ] Interrupt a save at each step, simulate a full disk, damage a
-      layout, fail to start one of several shells and restart twice
-      with the other machine unreachable. Check each pane's own text,
-      folder and position, including after panes have changed numbers
+- [ ] Interrupt a save at each step, simulate a full disk, fail to start
+      one of several shells and restart twice. Check each pane's own
+      text, folder and position. Then measure again, against slice 1
 
-### Slice 2: one writer for a conversation
+### Slice 3: typed only at the prompt it was meant for
 
-- [ ] Reserve a saved conversation while it is open, across named
-      sessions and for as long as a closed tab can be brought back.
-      Respect that reservation when deleting or clearing out old
+- [ ] Before Claude Code is resumed unasked, check that the shell is at
+      an empty prompt in the intended folder: a startup file may have
+      gone elsewhere. If it is not, offer it and leave the decision to
+      the user. Typing or pasting first still calls it off
+- [ ] In bash, zsh and fish, which say when they are at a prompt, time
+      passing must never by itself send a command: a shell silent for
+      that long may be asking for a password. Offer it instead. The same
+      for a layout's command
+- [ ] A shell that never says so keeps the wait it has. Time is all there
+      is to go by there, and taking it away would end what works for
+      its users today
+- [ ] Try a startup file that changes folder, a shell waiting for input
+      before its first prompt, a slow one, a shell without the
+      integration and a normal restore, with `resume_claude` set to each
+      of `ask`, `auto` and `off`
+
+### Slice 4: one writer for a conversation
+
+- [ ] First within a session, which is a small thing: a tab that was
+      closed and can still be brought back counts as having its
+      conversation open. Today only the tabs in the row are looked at
+- [ ] Then across named sessions: reserve a saved conversation while it
+      is open, in a way that ends by itself with the server that holds
+      it. Respect that reservation when deleting or clearing out old
       conversations too
 - [ ] When it is open elsewhere, say where. Offer **Go to conversation**
       (or bring back the closed tab) and **Continue in a copy**. The
@@ -3429,10 +3524,11 @@ it is coming back. Each slice covers one way that can go wrong.
       continued on both sides. Check that an upgrade keeps ownership
       and a crash or the end of the undo time releases it
 
-### Slice 3: one server for a named session
+### Slice 5: one server for a named session
 
 - [ ] Settle which server owns the name before removing a stale socket,
-      as the keeper on another machine does in `src/remote/hold.rs`.
+      by a lock held for as long as the server lives, as the keeper on
+      another machine does in `src/remote/hold.rs`.
       A second launch joins the one starting. Listing sessions must
       never remove a socket another server has just taken
 - [ ] Keep ownership through `astrum upgrade`, including a move that
@@ -3442,7 +3538,7 @@ it is coming back. Each slice covers one way that can go wrong.
       without the service. Check that all see the same server and shell,
       and that another session can start independently
 
-### Slice 4: command history across sessions
+### Slice 6: command history across sessions
 
 - [ ] Coordinate appending, pruning and `astrum history --forget` across
       sessions. A command finishing during cleanup must survive exactly
@@ -3456,27 +3552,14 @@ it is coming back. Each slice covers one way that can go wrong.
       `history_days = 0`, history turned off and commands meant to be
       left out
 
-### Slice 5: what a key costs while other work goes on
-
-- [ ] Extend wave 4's measurements in a release build. Report the
-      median, 95th and 99th percentiles for a key to show, and how fast
-      output scrolls, alongside the existing checks in CI
-- [ ] Type during a save with full scrollback, a long agent conversation,
-      a file transfer and a busy forwarded port. Time opening and
-      filtering a full command history
-- [ ] Measure idle CPU and memory with 20 to 40 panes and look for
-      growth over repeated detaches and reattachments
-- [ ] Establish repeatable figures before setting limits. Move work off
-      the server loop where the measurements show a pause, then measure
-      again and repeat the interrupted-save tests
-
-### Slice 6: release prep, then the PR
+### Slice 7: release prep, then the PR
 
 - [ ] Review the changes together. Try a live upgrade from 0.15.1,
       a failed upgrade and a restart from disk with local and remote
       panes, a watcher and more than one named session
 - [ ] Run the suite on macOS and both kinds of Linux. Record the speed
-      results, what was tried and what remains untried
+      results beside those of slice 1, what was tried and what remains
+      untried. Go back from 0.16 to 0.15.1 and see the session kept
 - [ ] Version 0.16.0, changelog, README, manual and website, including
       how to recover a session and how to continue a conversation in a copy
 
