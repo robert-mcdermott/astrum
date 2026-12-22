@@ -1332,7 +1332,7 @@ impl Server {
         let exit = block.exit.map(|e| e.to_string()).unwrap_or_else(|| "unknown".into());
         let output = tools::clip_for_model(&block.output);
         let sent = self.scrubbed(&format!("{ask}\n\n$ {}\n[exit {exit}]\n{}", block.cmd, if output.trim().is_empty() { "(no output)" } else { &output }));
-        let shown = format!("{} `{}`", if fix { "Fix" } else { "Explain" }, first_line(&block.cmd, 80));
+        let shown = format!("{} `{}`", if fix { "Fix" } else { "Explain" }, first_line(&self.scrubbed(&block.cmd), 80));
         self.tabs[idx].agent.visible = true;
         self.start_turn_as(idx, shown, sent);
     }
@@ -1361,7 +1361,7 @@ impl Server {
         }
         sent.push_str(&format!("\n\nOutput so far:\n{}", if so_far.trim().is_empty() { "(nothing yet)" } else { &so_far }));
         let sent = self.scrubbed(&sent);
-        let shown = format!("Watch `{}`{}", first_line(&cmd, 80), if extra.is_empty() { String::new() } else { format!(": {extra}") });
+        let shown = format!("Watch `{}`{}", first_line(&self.scrubbed(&cmd), 80), if extra.is_empty() { String::new() } else { format!(": {extra}") });
         let a = &mut self.tabs[idx].agent;
         a.visible = true;
         // If it ends before the agent first looks, its result is kept for it.

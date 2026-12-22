@@ -2777,6 +2777,50 @@ fn upgrade_says_when_a_newer_release_is_out_and_installs_it_when_told() {
 }
 
 #[test]
+fn a_tab_saved_as_a_layout_leaves_out_a_command_with_a_secret_and_no_other() {
+    let sb = Sandbox::new();
+    std::fs::create_dir_all(sb.root.join("home/shop")).unwrap();
+    let c = sb.attach("main", 150, 30);
+    c.wait_for("ready$");
+    c.send(b"cd shop\r");
+    c.wait_until("the folder changed", |c| c.lines()[29].contains("/shop"));
+    // (Made up. Not in the shape of any known key: it is the name that says it.)
+    c.send(b"DB_PASSWORD='and hunter2hunter' sleep 300\r");
+    c.wait_until("it running", |c| c.text().contains("sleep 300"));
+    c.send(CTRL_B);
+    c.wait_for("PREFIX");
+    c.send(b"|");
+    c.wait_until("a prompt in the new pane", |c| c.column_of("ready$").is_some_and(|col| col > 70));
+    // One that only sounds like it, and a variable, which gives nothing away.
+    c.send(b"sh -c 'sleep 300' dev:auth --token $TOKEN\r");
+    c.wait_until("that running too", |c| c.text().contains("dev:auth"));
+    // Back in the first pane, by which the tab is then called: a piece of
+    // the secret, as a program's name is told from the words of a line.
+    c.click(5, 10);
+    c.wait_until("the tab called after it", |c| c.lines()[0].contains("hunter2"));
+    std::thread::sleep(Duration::from_millis(400));
+    c.right_click(c.find_on_row(0, " 1 ").unwrap() + 1, 0);
+    c.wait_for("Save this tab as a layout…");
+    let (col, row) = c.position_of("Save this tab as a layout…").unwrap();
+    c.click(col + 1, row);
+    c.wait_for("The layout's name");
+    c.send(b"mine\r");
+    c.wait_for("Saved to layout `mine`");
+    c.wait_for("without a command that has a secret in it: `sleep` in shop");
+    let saved = std::fs::read_to_string(sb.root.join("cfg/layouts/mine.toml")).unwrap();
+    assert!(!saved.contains("hunter2") && !saved.contains("redacted") && !saved.contains("DB_PASSWORD"), "{saved}");
+    assert!(saved.contains("dev:auth --token $TOKEN") && saved.contains("name = \"shop\"") && saved.contains("split = \"right\"") && saved.matches("/shop\"").count() == 2, "{saved}");
+    // Opened again: both panes, in their folder, one with its command.
+    c.send(CTRL_B);
+    c.send(b"l");
+    c.wait_for("Open a layout");
+    c.send(b"mine\r");
+    c.wait_until("the saved tab opened", |c| c.lines()[0].contains(" 2 ") && c.text().contains('│') && c.text().contains("dev:auth"));
+    std::thread::sleep(Duration::from_millis(400));
+    assert!(!c.lines()[1..].iter().any(|l| l.contains("hunter2")), "{}", c.text());
+}
+
+#[test]
 fn a_session_that_crashes_or_is_killed_from_outside_can_still_be_restored() {
     // The session is written out as it goes, so a server that dies without
     // warning loses little.
@@ -4975,6 +5019,115 @@ fn secrets_are_hidden_from_the_model_but_not_from_the_user() {
     let file = tool_result_in(&sent[1]);
     assert!(file.contains("NAME=demo") && file.contains("GITHUB_TOKEN=[redacted: GitHub token]") && file.contains("DB_PASSWORD=[redacted: secret]"), "{file}");
     assert!(tool_result_in(&sent[3]).contains("DB_PASSWORD=[redacted: secret]"));
+}
+
+/// Right-click on what a command printed (found by `printed`) → Ask the
+/// agent about this command.
+fn ask_about(c: &Client, printed: &str) {
+    let (col, row) = c.position_of(printed).unwrap();
+    c.right_click(col + 1, row);
+    c.wait_for("Ask the agent about this command");
+    let (x, y) = c.position_of("Ask the agent about this command").unwrap();
+    c.click(x + 2, y);
+    c.wait_for("and what it printed");
+}
+
+#[test]
+fn a_secret_in_a_command_is_not_in_what_the_command_is_called_to_the_agent() {
+    // Made up, in the shape of a real one. At the start of the command, and
+    // where the label is cut off, in the middle of it.
+    let token = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+    let (sb, bodies) = agent_sandbox("ask");
+    let c = sb.attach("main", 130, 34);
+    c.wait_for("ready$");
+    for (n, line) in [format!("T={token}; echo first-$((3+4))"), format!("echo a-long-way-to-the-secret {token} >/dev/null; echo second-$((3+5))")].iter().enumerate() {
+        c.send(format!("{line}\r").as_bytes());
+        let printed = ["first-7", "second-8"][n];
+        c.wait_for(printed);
+        c.wait_until("the prompt again", |c| c.text().matches("ready$").count() >= n + 2);
+        ask_about(&c, printed);
+        let label = c.lines().iter().find(|l| l.contains("and what it")).cloned().unwrap();
+        let label = &label[label.find('`').unwrap()..];
+        assert!(!label.contains("ghp_") && label.contains("[redacted"), "{label}");
+        c.send(format!("question {n}\r").as_bytes());
+        c.wait_until("it sent", |_| bodies.lock().unwrap().len() == n + 1);
+        c.wait_until("the answer", |c| c.text().contains("❏"));
+        c.send(CTRL_SPACE);
+        c.wait_for("SHELL");
+    }
+    // Nor is it in how a command it is asked to explain is named.
+    c.send(format!("ls /no-such-place-zzz --token={token}\r").as_bytes());
+    c.wait_until("it to have failed", |c| c.text().matches("ready$").count() >= 4);
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    c.send(b"/explain\r");
+    c.wait_until("the third question", |_| bodies.lock().unwrap().len() == 3);
+    c.wait_for("Explain `ls /no-such-place-zzz");
+    for (i, body) in bodies.lock().unwrap().iter().enumerate() {
+        assert!(!body.contains("ghp_abc"), "request {i} carries the secret: {body}");
+    }
+    // And none of it is in the conversation that is kept.
+    sb.run(&["kill", "-s", "main"]);
+    let kept = saved_conversations(&sb);
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    let kept = std::fs::read_to_string(&kept[0]).unwrap();
+    assert!(kept.contains("question 0") && kept.contains("Explain `ls /no-such-place-zzz") && !kept.contains("ghp_abc"), "{kept}");
+}
+
+#[test]
+fn the_agent_does_not_write_a_note_over_the_secret_it_stands_for() {
+    // Made-up values in the shape of real ones.
+    let real = "NAME=demo\nGITHUB_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123456789\nDB_PASSWORD=correct-horse-battery\n";
+    let seen = "NAME=changed\nGITHUB_TOKEN=[redacted: GitHub token]\nDB_PASSWORD=[redacted: secret]\n";
+    // On autopilot nothing is shown first; otherwise there is nothing to approve.
+    for autonomy in ["auto", "ask"] {
+        let (sb, bodies) = agent_sandbox(autonomy);
+        let env = sb.root.join("home/service.env");
+        std::fs::write(&env, real).unwrap();
+        let c = sb.attach("main", 120, 30);
+        c.wait_for("ready$");
+        c.send(CTRL_SPACE);
+        c.wait_for("AGENT");
+        let answer = |n: usize| {
+            c.wait_until("the result sent back", |_| bodies.lock().unwrap().len() == 2 * n);
+            tool_result_in(&bodies.lock().unwrap()[2 * n - 1])
+        };
+        // The file written back whole, as the agent saw it.
+        ask_for_tool(&c, "write_file", serde_json::json!({"path": "service.env", "content": seen}));
+        let said = answer(1);
+        assert!(said.contains("Nothing was changed") && said.contains("[redacted: GitHub token]") && !said.contains("correct-horse") && !said.contains("ghp_"), "{autonomy}: {said}");
+        assert_eq!(std::fs::read_to_string(&env).unwrap(), real, "{autonomy}");
+        // A line of it, by the note it saw there: told what is wrong with that.
+        ask_for_tool(&c, "edit_file", serde_json::json!({"path": "service.env", "old_text": "DB_PASSWORD=[redacted: secret]", "new_text": "DB_PASSWORD=[redacted: secret] # old"}));
+        let said = answer(2);
+        assert!(said.contains("hidden from you"), "{autonomy}: {said}");
+        assert_eq!(std::fs::read_to_string(&env).unwrap(), real, "{autonomy}");
+        // Another line of it is the agent's to change, as ever.
+        ask_for_tool(&c, "edit_file", serde_json::json!({"path": "service.env", "old_text": "NAME=demo", "new_text": "NAME=changed"}));
+        if autonomy == "ask" {
+            c.wait_for("NAME=changed");
+            c.send(b"y");
+        }
+        assert!(answer(3).contains("Edited"), "{autonomy}");
+        assert_eq!(std::fs::read_to_string(&env).unwrap(), real.replace("demo", "changed"), "{autonomy}");
+        if autonomy == "auto" {
+            // A file with no secret in it can say what it likes of such notes,
+            // and a new one is made, with a word on what is in it.
+            std::fs::write(sb.root.join("home/notes.md"), "# Notes\n").unwrap();
+            ask_for_tool(&c, "write_file", serde_json::json!({"path": "notes.md", "content": "# Notes\nIt says `[redacted: secret]` there.\n"}));
+            assert!(answer(4).contains("Replaced"));
+            ask_for_tool(&c, "write_file", serde_json::json!({"path": "copy.env", "content": seen}));
+            let said = answer(5);
+            assert!(said.contains("Created") && said.contains("hidden from you"), "{said}");
+            // One that is not all text is shown to it too, but cannot be
+            // looked through for what the note stands for: left alone.
+            let odd = [real.as_bytes(), b"CITY=Z\xfcrich\n"].concat();
+            std::fs::write(&env, &odd).unwrap();
+            ask_for_tool(&c, "write_file", serde_json::json!({"path": "service.env", "content": seen}));
+            assert!(answer(6).contains("Nothing was changed"));
+            assert_eq!(std::fs::read(&env).unwrap(), odd);
+        }
+    }
 }
 
 #[test]
@@ -7453,6 +7606,39 @@ fn two_versions_that_cannot_talk_say_which_is_older() {
     c.wait_for("The Astrum there (9.0.0) is newer than this one");
     assert!(flowed(&c).contains("Update Astrum on this machine") && !c.text().contains("Yes, copy it there"), "{}", c.text());
     assert!(std::fs::read_to_string(far.installed()).unwrap().contains("9.0.0"), "it is left as it was");
+}
+
+#[test]
+fn the_agent_does_not_write_a_note_over_a_secret_on_another_machine_either() {
+    let (sb, bodies) = agent_sandbox("auto");
+    let far = FarBox::with_astrum(&sb);
+    let real = "NAME=demo\nDB_PASSWORD=correct-horse-battery\n";
+    let seen = "NAME=changed\nDB_PASSWORD=[redacted: secret]\n";
+    let env = far.dir.join("home/service.env");
+    let c = far.attach(&sb, 130, 40);
+    c.wait_for("ready$");
+    open_remote_tab(&c);
+    c.wait_for("far$");
+    std::fs::write(&env, real).unwrap();
+    c.send(CTRL_SPACE);
+    c.wait_for("AGENT");
+    let answer = |n: usize| {
+        c.wait_until("the result sent back", |_| bodies.lock().unwrap().len() == 2 * n);
+        tool_result_in(&bodies.lock().unwrap()[2 * n - 1])
+    };
+    ask_for_tool(&c, "write_file", serde_json::json!({"path": "service.env", "content": seen}));
+    let said = answer(1);
+    assert!(said.contains("Nothing was changed") && !said.contains("correct-horse"), "{said}");
+    assert_eq!(std::fs::read_to_string(&env).unwrap(), real);
+    // What has a note in it and is written over nothing is written there, once said.
+    ask_for_tool(&c, "write_file", serde_json::json!({"path": "copy.env", "content": seen}));
+    let said = answer(2);
+    assert!(said.contains("Created") && said.matches("hidden from you").count() == 1, "{said}");
+    assert_eq!(std::fs::read_to_string(far.dir.join("home/copy.env")).unwrap(), seen);
+    // And the lines around it are changed as ever.
+    ask_for_tool(&c, "edit_file", serde_json::json!({"path": "service.env", "old_text": "NAME=demo", "new_text": "NAME=changed"}));
+    assert!(answer(3).contains("Edited"));
+    assert_eq!(std::fs::read_to_string(&env).unwrap(), real.replace("demo", "changed"));
 }
 
 #[test]

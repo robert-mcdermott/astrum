@@ -46,6 +46,9 @@ const PATTERNS: &[(&str, &str, usize)] = &[
     ),
 ];
 
+/// What a secret that Astrum holds itself is called.
+const OURS: &str = "one of your API keys";
+
 fn compiled() -> &'static [(&'static str, Regex, usize)] {
     static CELL: OnceLock<Vec<(&'static str, Regex, usize)>> = OnceLock::new();
     CELL.get_or_init(|| {
@@ -68,7 +71,7 @@ pub fn scrub(text: &str, known: &[String]) -> (String, usize) {
     for secret in known.iter().filter(|s| s.len() >= 8) {
         let found = out.matches(secret.as_str()).count();
         if found > 0 {
-            out = out.replace(secret.as_str(), "[redacted: one of your API keys]");
+            out = out.replace(secret.as_str(), &format!("[redacted: {OURS}]"));
             count += found;
         }
     }
@@ -97,9 +100,133 @@ pub fn scrub(text: &str, known: &[String]) -> (String, usize) {
     (out, count)
 }
 
+/// The first of the filter's notes that `new` has more of than `old`.
+pub fn note_added<'a>(old: &str, new: &'a str) -> Option<&'a str> {
+    let note = |at: usize| {
+        let note = &new[at..at + new[at..].find(']')? + 1];
+        let kind = note.strip_prefix("[redacted: ")?.strip_suffix(']')?;
+        (kind == OURS || PATTERNS.iter().any(|(known, ..)| *known == kind)).then_some(note)
+    };
+    new.match_indices("[redacted: ").filter_map(|(at, _)| note(at)).find(|note| new.matches(note).count() > old.matches(note).count())
+}
+
+/// Would changing a file from `old` to `new` put one of the filter's notes
+/// where the real thing is? That is what comes of a model writing back a
+/// file it was shown with its secrets hidden. A file with nothing to hide
+/// in it can say what it likes of such notes.
+pub fn written_over<'a>(old: &str, new: &'a str) -> Option<&'a str> {
+    // (Astrum's own keys are not known here; a note of theirs says enough.)
+    note_added(old, new).filter(|note| note.contains(OURS) || scrub(old, &[]).1 > 0)
+}
+
+/// A value given to a name that says it is a secret, in a command line:
+/// before the command (`PGPASSWORD=…`) or as an option (`--token …`). The
+/// groups are the name and the value.
+const GIVEN: [&str; 2] = [
+    r#"(?i)(?:^|[\s;&|("'`{=,])([a-z0-9_]*(?:password|passwd|passphrase|_pwd|token|secret|api_?key|access_?key|secret_?key))=["']?([^\s"'`;|&()<>]+)"#,
+    r#"(?i)(?:^|[\s"'`(])--?(pass|[a-z0-9_-]*(?:password|passwd|passphrase|token|secret|api[-_]?key|access[-_]?key|secret[-_]?key))(?:=|[ \t]+)["']?([^\s"'`;|&()<>]+)"#,
+];
+
+/// Does a command line have a secret written out in it? What the filter
+/// finds (with `known`, the keys Astrum holds itself), and any value given
+/// to a name that says secret. Words that only sound like it (`dev:auth`,
+/// `tokenizer.py`) are not one, nor is a variable, which gives nothing away.
+pub fn secret_given(cmd: &str, known: &[String]) -> bool {
+    static CELL: OnceLock<Vec<Regex>> = OnceLock::new();
+    let given = CELL.get_or_init(|| GIVEN.iter().filter_map(|pattern| Regex::new(pattern).ok()).collect());
+    // A variable, another option, the path of a file, a yes or a no.
+    let says_nothing = |value: &str| value.starts_with(['$', '-', '/', '~', '.']) || matches!(value.to_ascii_lowercase().as_str(), "true" | "false" | "yes" | "no" | "on" | "off" | "0" | "1" | "none" | "null");
+    scrub(cmd, known).1 > 0
+        || given.iter().any(|re| {
+            let mut caps: Captures = re.create_captures();
+            let mut at = 0;
+            while at <= cmd.len() {
+                re.search_captures(&regex_automata::Input::new(cmd).range(at..), &mut caps);
+                let (Some(whole), Some(name), Some(value)) = (caps.get_match(), caps.get_group(1), caps.get_group(2)) else { break };
+                let (name, value) = (cmd[name.start..name.end].to_ascii_lowercase(), &cmd[value.start..value.end]);
+                // (`--no-password mydb`, `--ask-password`: what follows is not one.
+                // And `--max-token 100` is a number of them.)
+                let asks = ["no-", "ask-", "prompt-"].iter().any(|with| name.starts_with(with)) || (name.ends_with("token") && value.bytes().all(|b| b.is_ascii_digit()));
+                if !asks && !says_nothing(value) {
+                    return true;
+                }
+                // (What was taken for a value may be the next name.)
+                at = whole.start() + cmd[whole.start()..].chars().next().map_or(1, char::len_utf8);
+            }
+            false
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_note_is_seen_to_be_written_over_what_it_stands_for() {
+        let real = "NAME=demo\nDB_PASSWORD=correct-horse-battery\n";
+        let seen = hidden(real).0;
+        assert_eq!(written_over(real, &seen), Some("[redacted: secret]"));
+        // The secret taken out, replaced by another or left alone: all as asked.
+        assert_eq!(written_over(real, "NAME=demo\n"), None);
+        assert_eq!(written_over(real, "NAME=other\nDB_PASSWORD=another-one-altogether\n"), None);
+        assert_eq!(written_over(real, real), None);
+        // A file with nothing to hide, one that has as many notes already, and
+        // a note that is not the filter's.
+        assert_eq!(written_over("# Notes\n", "# Notes\n`[redacted: secret]`\n"), None);
+        let both = format!("{real}# [redacted: secret]\n");
+        assert_eq!(written_over(&both, &both.replace("demo", "other")), None);
+        assert_eq!(written_over(real, &real.replace("demo", "[redacted: nothing of ours]")), None);
+        // One real, one hidden before: the second is noticed all the same.
+        assert_eq!(written_over(&both, &hidden(&both).0), Some("[redacted: secret]"));
+        // Astrum's own keys have no shape to go by.
+        assert_eq!(written_over("key: plainwords\n", "key: [redacted: one of your API keys]\n"), Some("[redacted: one of your API keys]"));
+        assert_eq!(note_added("", "cut short: [redacted: sec"), None);
+    }
+
+    #[test]
+    fn a_secret_given_to_a_command_is_told_from_a_word_that_sounds_like_one() {
+        for cmd in [
+            "PGPASSWORD=hunter2 psql shop",
+            "cd x && MYSQL_PWD='hunter2' mysql",
+            "docker run -e DB_PASSWORD=hunter2 app",
+            "docker run --env=API_TOKEN=abc123 app",
+            "mytool --password hunter2",
+            "mytool --password=\"hunter2\"",
+            "java -jar x.jar -password hunter2",
+            "deploy --api-key abc123 --verbose",
+            "bash -c \"SECRET=hunter2 ./run\"",
+            "x --token --password hunter2",
+            "curl -H 'Authorization: Bearer abc123def456ghi789' https://x",
+            &format!("echo {GITHUB}"),
+        ] {
+            assert!(secret_given(cmd, &[]), "{cmd}");
+        }
+        for cmd in [
+            "npm run dev:auth",
+            "gh auth status --watch",
+            "vim compass.md",
+            "python tokenizer.py --max-token 100",
+            "ssh bypass-host",
+            "git log --author=me",
+            "tail -f /var/log/auth.log",
+            "deploy --token $TOKEN",
+            "deploy --token \"$TOKEN\" --token=${TOKEN}",
+            "API_KEY=$(pass show api) ./run",
+            "API_KEY=`pass show api` ./run",
+            "docker login --password-stdin registry.example.com",
+            "vault --token-file ~/.token",
+            "ansible --private-key ~/.ssh/id",
+            "tool --secret /run/secrets/x",
+            "psql --no-password shop",
+            "USE_TOKEN=true ./run",
+            "gh auth token",
+            "PWD=/tmp ls",
+            "",
+        ] {
+            assert!(!secret_given(cmd, &[]), "{cmd}");
+        }
+        assert!(secret_given("run plainwords", &["plainwords".to_string()]), "one of Astrum's own");
+    }
 
     // Made-up values in the shape of real ones.
     const GITHUB: &str = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";

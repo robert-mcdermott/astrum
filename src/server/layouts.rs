@@ -167,22 +167,42 @@ fn tree(part: &Part, cwd: Option<&str>, out: &mut Vec<Leaf>) -> Node {
 }
 
 /// A tab's panes as a part of a layout, for saving one.
-fn part_of(node: &Node, panes: &Panes, home: &str) -> Part {
+///
+/// A command that `secret` says has one in it is not written down; the
+/// program it ran, and the name of its folder, are added to `left_out`.
+fn part_of(node: &Node, panes: &Panes, home: &str, secret: &dyn Fn(&str) -> bool, left_out: &mut Vec<String>) -> Part {
     match node {
         Node::Leaf(id) => {
             let pane = panes.get(*id);
             let cwd = pane.and_then(|p| p.cwd.clone()).map(|c| tilde(&c, home));
-            Part { cwd, command: pane.and_then(Pane::running_line), ..Part::default() }
+            let command = pane.and_then(Pane::running_line);
+            if let Some(cmd) = command.as_deref().filter(|cmd| secret(cmd)) {
+                let folder = cwd.as_deref().unwrap_or("~");
+                left_out.push(format!("`{}` in {}", program_of(cmd), folder.rsplit('/').find(|name| !name.is_empty()).unwrap_or("/")));
+                return Part { cwd, ..Part::default() };
+            }
+            Part { cwd, command, ..Part::default() }
         }
         Node::Split { side_by_side, share, a, b } => {
             let percent = ((*share as u32 + 5) / 10).clamp(1, 99) as u16;
-            let mut first = part_of(a, panes, home);
+            let mut first = part_of(a, panes, home, secret, left_out);
             first.size = Some(percent);
-            let mut second = part_of(b, panes, home);
+            let mut second = part_of(b, panes, home, secret, left_out);
             second.size = Some(100 - percent);
             Part { split: Some(if *side_by_side { Way::Right } else { Way::Down }), panes: vec![first, second], ..Part::default() }
         }
     }
+}
+
+/// The program a command line runs, by its name alone: the rest of the
+/// line is what is not to be said.
+fn program_of(cmd: &str) -> String {
+    let parts = super::careful::parts(cmd);
+    let word = parts.iter().flatten().find(|word| !word.contains('='));
+    let name = word.and_then(|word| word.rsplit('/').next()).unwrap_or_default();
+    // (Something that is not the name of a program may be a piece of the secret.)
+    let plain = !name.is_empty() && name.len() <= 24 && name.chars().all(|c| c.is_ascii_alphanumeric() || "._+-".contains(c));
+    if plain && crate::agent::redact::scrub(name, &[]).1 == 0 { name.to_string() } else { "a command".to_string() }
 }
 
 fn tilde(path: &str, home: &str) -> String {
@@ -285,8 +305,14 @@ impl Server {
         let Some(idx) = self.tab_index(tab) else { return };
         let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
         let t = &self.tabs[idx];
-        let mut part = part_of(t.panes.layout(), &t.panes, &home);
-        part.name = Some(crate::ui::tab_title(t, self.cfg.tab_title));
+        // A command with a secret written out in it is not put in a file
+        // that is kept, shared and opened again, whatever is sent to the model.
+        let known: Vec<String> = self.cfg.providers.values().filter_map(|p| p.resolved_key()).collect();
+        let mut left_out = Vec::new();
+        let mut part = part_of(t.panes.layout(), &t.panes, &home, &|cmd| crate::agent::redact::secret_given(cmd, &known), &mut left_out);
+        // (What a tab is called by itself can be a piece of its command.)
+        let by = if left_out.is_empty() { self.cfg.tab_title } else { crate::config::TabTitle::Folder };
+        part.name = Some(crate::ui::tab_title(t, by));
         // One of that name is added to; but one that cannot be read is
         // left as it is, with all that is in it.
         let file = dir().join(format!("{name}.toml"));
@@ -308,7 +334,16 @@ impl Server {
         }
         let written = std::fs::create_dir_all(dir()).map_err(|e| e.to_string()).and_then(|()| toml::to_string(&layout).map_err(|e| e.to_string())).and_then(|text| std::fs::write(&file, text).map_err(|e| e.to_string()));
         match written {
-            Ok(()) => self.toast(format!("Saved to layout `{name}` ({} tab{}): {}", layout.tabs.len(), if layout.tabs.len() == 1 { "" } else { "s" }, paths::tildify(&file.to_string_lossy()))),
+            Ok(()) => {
+                let tabs = format!("{} tab{}", layout.tabs.len(), if layout.tabs.len() == 1 { "" } else { "s" });
+                // (One line, cut at the terminal's edge: what matters comes first.)
+                let rest = match left_out.len() {
+                    0 => format!(": {}", paths::tildify(&file.to_string_lossy())),
+                    1 => format!(", without a command that has a secret in it: {}", left_out[0]),
+                    n => format!(", without {n} commands that have secrets in them: {}", left_out.join(", ")),
+                };
+                self.toast(format!("Saved to layout `{name}` ({tabs}){rest}"));
+            }
             Err(why) => self.toast(format!("Could not save the layout: {why}")),
         }
     }
