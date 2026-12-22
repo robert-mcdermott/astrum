@@ -69,7 +69,7 @@ landing there as they are finished.
 | 13 | v0.13.0 | A file given to another machine, and its network used from this one (experimental) | Released 2026-11-18 |
 | 14 | v0.14.0 | The first contributions from outside | Released 2026-11-29 |
 | 15 | v0.15.0 | Getting text out, getting things back, and finding them | Released 2026-12-09 |
-| – | v0.15.1 | Keeping secrets out of saved commands, and what a restore must not lose (between waves) | In progress |
+| – | v0.15.1 | Keeping secrets out of saved commands, and what a restore must not lose (between waves) | Released 2026-12-21 |
 | 16 | v0.16.0 | Keeping a session safe across interruptions and several windows | Planned |
 | 17 | v0.17.0 | Finding past work, catching up and managing panes | Planned |
 
@@ -3362,7 +3362,7 @@ model. Give each new action a place in a menu and a way to reach it by
 keyboard. Keep the agent's permissions as they are and measure what the
 changes cost while typing and scrolling.
 
-## 0.15.1: keeping secrets out of saved commands, and what a restore must not lose — in progress
+## 0.15.1: keeping secrets out of saved commands, and what a restore must not lose — released
 
 A release between waves: six small fixes, each with a test of its own.
 All can be checked with the stand-ins for a model, for Claude Code and
@@ -3457,11 +3457,19 @@ for another machine in `tests/e2e.rs`.
 - [x] Check an upgrade from 0.15.0 and a restore of what it saved, and
       go back to 0.15.0 with what 0.15.1 saved. Run the suite once here
       with no `astrum` installed
-- [ ] Run the suite on macOS and both kinds of Linux (on the PR)
+- [x] Run the suite on macOS and both kinds of Linux (on the PR)
 - [x] Version 0.15.1, changelog, README and website, including what a
       saved layout leaves out, why a command may not be offered again,
       why the agent may be refused a change to a file with a secret in
       it and where a save that could not be read is kept
+- [x] Released on 2026-12-21: the pull request merged with a merge
+      commit after CI passed on a Mac and on both kinds of Linux; the
+      tag `v0.15.1`; the release published as the latest. The download
+      for a Mac gives 0.15.1, checksums verified. The website for 0.15.1
+      is pushed, and shows it
+- CI's first run failed on the Mac, on a test from 0.15.0: it typed its
+  next line before the settings had closed, which a slow machine shows.
+  The test now waits for that
 
 ## Wave 16 → v0.16.0: keeping a session safe across interruptions and several windows — planned
 
