@@ -108,6 +108,10 @@ notes            2 tabs  stopped   saved 3d ago  (`astrum -s notes` brings them 
 <p>The programs that were running are not started again by themselves. Under what a pane showed, a second line says what was running there, and the status bar offers to start it again:</p>
 <pre data-lang="text"><code>   was running: npm run dev</code></pre>
 <p>Click <strong>run again</strong> on the status bar (or press <kbd>Ctrl+B</kbd> <kbd>!</kbd>) and the command is typed at the fresh prompt, in the pane's old folder, and sent: nothing ever runs without that click. The offer goes once you type anything else in the pane. The command line is kept as the shell integration saw it typed, with its arguments; without shell integration, only the program's name. It is kept with what was on screen, so only with <code>restore = &quot;all&quot;</code> (the default). Nothing is kept from a shell inside the pane's own (after <code>ssh</code> or <code>sudo -s</code>): what ran there is not to be run here. <strong>run again</strong> types only at an empty prompt. A command line with something in it that looks like a secret (a token, a password given as an option) is not kept at all. A pane that was inside a full-screen program when the session was saved comes back with the scrollback from before that program started.</p>
+<p>If a shell's folder is not there any longer, or not at the moment (a disk that is not connected), the shell starts in your home folder, and a line says which folder is missing and what was running there. That is not offered to run again, and Claude Code is not resumed, whatever <code>resume_claude</code> says: in another folder it could work on other files than it was meant for. A command that goes to another machine, such as <code>ssh</code>, is offered all the same.</p>
+<pre data-lang="text"><code>   there is no folder ~/src/shop now, so this shell is in your home folder
+   was running there, and is not run again: npm run dev</code></pre>
+<p>A tab on a machine that cannot be reached waits for it, and what the tab showed is kept meanwhile, however often the session is restarted.</p>
 <h3 id="claude-code-gets-its-own-conversation-back">Claude Code gets its own conversation back</h3>
 <p>A pane where <a href="https://claude.com/claude-code">Claude Code</a> was running is offered its own conversation again: <strong>run again</strong> types <code>claude --resume &lt;id&gt;</code> at the fresh prompt, with the options it was started with (<code>--model</code>, <code>--allowedTools</code>, <code>--permission-mode</code> and the like). If it was at work, it is also told &quot;The system was interrupted. Please continue with the previous work.&quot; If it was waiting for you, it waits again. Each pane gets its own conversation, even with several in the same folder.</p>
 <pre data-lang="text"><code>   was running: claude --model opus --resume 3f2c…</code></pre>
@@ -121,6 +125,11 @@ notes            2 tabs  stopped   saved 3d ago  (`astrum -s notes` brings them 
 </tbody></table></div>
 <p>Where Astrum is not sure, it only offers, whatever the setting: when Claude Code was started with an option Astrum does not know (that option is left out of the command), or when the conversation's id could not be found (<code>claude --continue</code> is offered then, and only where one pane in that folder was running it). Astrum needs nothing of Claude Code: where it is not installed, none of this happens.</p>
 <p>What is saved lives in <code>~/.local/share/astrum/sessions/</code>, a folder for each session, readable only by you. With <code>restore = &quot;all&quot;</code> it includes whatever was on screen, which may include things you would rather not keep on disk; see below.</p>
+<h3 id="unread">A saved session that cannot be read</h3>
+<p>If what was saved is damaged, or was written by a later version of Astrum than the one you start, the session starts afresh and what was saved is not written over. It is moved aside, in the same folder, and the first pane says why and where it is:</p>
+<pre data-lang="text"><code>   the saved session was written by a later version of Astrum, so this one starts afresh
+   It is kept in ~/.local/share/astrum/sessions/main.unread-2026-12-21-1042</code></pre>
+<p>To go back to one that a later version wrote, install that version again, stop the session (<code>astrum kill</code>), and give the folder its old name, the part before <code>.unread</code>, in place of the new one. What each pane showed is in it too, as <code>pane-1.txt</code> and so on, which <code>cat</code> prints. <code>astrum kill --forget</code> deletes it along with the session, and <code>restore = &quot;off&quot;</code> does too.</p>
 <h2 id="how-much-is-kept">How much is kept</h2>
 <p><code>restore</code> in the config file, or <code>≡ menu</code> → Settings → A stopped session comes back with, chooses how much a stopped session brings back. On the settings screen, click the row to step through the three.</p>
 <div class="table"><table>
@@ -172,7 +181,7 @@ notes            2 tabs  stopped   saved 3d ago  (`astrum -s notes` brings them 
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.15.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.15.1 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

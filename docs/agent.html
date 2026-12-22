@@ -206,6 +206,7 @@ deny = [&quot;git push&quot;, &quot;terraform apply&quot;]</code></pre>
 <li>the API keys Astrum itself is using for your providers, the tokens of your MCP servers, and the AWS keys in its environment, anywhere they appear.</li>
 </ul>
 <p>The agent is told that this happens, and to work with where a secret lives (a file, a variable) rather than with its value.</p>
+<p>Because the agent sees the note and not the value, it could write the note back into the file in place of your key. Astrum does not let it: a change that would put such a note into a file with a secret in it is refused, at every autonomy level and on other machines too, and the agent is told to edit around that line or leave it to you. This goes for its own file tools; what a command it runs will write (<code>cat &gt; .env</code>) cannot be told beforehand.</p>
 <p>It is deliberately cautious about code, so that <code>token = get_token()</code> stays readable, which means a secret that looks like an ordinary word in an ordinary assignment can get through. Treat it as a safety net, not a guarantee. What you type to the agent yourself is sent as you wrote it.</p>
 <p>To turn it off, choose <code>≡ menu</code> → Settings → <strong>Hide keys and passwords from the model</strong>, or set <code>redact_secrets = false</code> under <code>[agent]</code>.</p>
 <h2 id="asking-from-the-shell-prompt">Asking from the shell prompt</h2>
@@ -310,7 +311,7 @@ compact_limit = 200000   <span class="comment"># 0 removes the cap, leaving only
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.15.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.15.1 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>

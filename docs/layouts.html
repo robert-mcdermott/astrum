@@ -76,6 +76,7 @@ command = &quot;tail -f log/development.log&quot;</code></pre>
 <p>A pane whose folder is not there still opens, in your home folder, but its command is not run: Astrum says which folder is missing. Folders not given in full are taken from the folder <code>astrum --layout</code> was run in, or from the pane you were in.</p>
 <h2 id="saving-a-tab-as-one">Saving a tab as one</h2>
 <p>Right-click a tab → <strong>Save this tab as a layout…</strong>, and give the layout a name. What is saved is the tab's name, how it is split, the folder each pane is in, and the command running in each pane now, if one is. Saving to a layout that exists adds the tab to it, or replaces the tab of the same name in it; so a layout of several tabs is saved a tab at a time.</p>
+<p>A command with a password or a key written out in it (<code>PGPASSWORD=… psql</code>, <code>--token …</code>) is left out, because the file stays on disk and may be shared. The message on saving names the program and its folder; the pane itself, its folder and its place in the split are saved. A command that takes the value from somewhere else, such as <code>--token $TOKEN</code>, gives nothing away and is saved as it is. So to have such a command in a layout, put its secret in a variable or a file.</p>
 <p>The file is plain text: open it and change it as you like.</p>
 <h2 id="the-file">The file</h2>
 <div class="table"><table>
@@ -109,7 +110,7 @@ command = &quot;tail -f log/development.log&quot;</code></pre>
 <div><p class="menu-title">The agent</p><ul><li><a href="../docs/agent.html">The agent</a></li><li><a href="../docs/providers.html">Providers and models</a></li><li><a href="../docs/mcp.html">MCP servers</a></li><li><a href="../docs/several-agents.html">Several agents at once</a></li></ul></div>
 <div><p class="menu-title">The project</p><ul><li><a href="https://github.com/robert-mcdermott/astrum">Source code</a></li><li><a href="https://github.com/robert-mcdermott/astrum/releases">Releases</a></li><li><a href="https://github.com/robert-mcdermott/astrum/issues">Report a problem</a></li><li><a href="../docs/changelog.html">Changelog</a></li></ul></div>
 </div>
-<div class="footer-bottom">Astrum 0.15.0 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
+<div class="footer-bottom">Astrum 0.15.1 · <a href="https://github.com/robert-mcdermott/astrum/blob/main/LICENSE">Apache License 2.0</a> · The screenshots on this site were made by Astrum itself.</div>
 </div>
 </footer>
 </body>
