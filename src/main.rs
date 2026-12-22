@@ -487,8 +487,8 @@ fn main() {
             let mut targets = if all { client::session_names() } else { vec![cli.session.clone()] };
             if all && forget {
                 // Stopped sessions have saved tabs to discard too.
-                for (name, _) in server::restore::list() {
-                    if valid_session(&name) && !targets.contains(&name) {
+                for name in server::restore::names() {
+                    if !targets.contains(&name) {
                         targets.push(name);
                     }
                 }

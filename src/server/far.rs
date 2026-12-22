@@ -609,14 +609,22 @@ impl Server {
                 }
             }
             Frame::Msg(Down::Shell { key, nonce, shell, cwd, at, screen, replay, at_prompt }) => {
+                let mut showed = None;
                 if let Some((_, pane)) = self.pane_by_key(host, key) {
                     pane.begin(nonce, shell, cwd, at, screen, replay);
+                    let id = pane.id;
                     if let Some(there) = pane.there_mut() {
                         there.started = true;
                         there.fresh = false;
                         there.at_prompt = at_prompt;
+                        // (It is there: what it shows itself takes the place
+                        // of what was kept, here and in what is saved.)
+                        showed = there.before.take().map(|_| id);
                     }
                     pane.tell_size();
+                }
+                if let Some(id) = showed {
+                    self.save_again(id);
                 }
             }
             Frame::Msg(Down::Gone { key, why }) => {

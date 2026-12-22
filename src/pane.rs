@@ -191,6 +191,9 @@ pub struct Pane {
     /// Claude Code that `was_running` resumes, kept with the session while
     /// that is offered.
     pub claude_was: Option<crate::claudecode::Found>,
+    /// The folder the last command was started in. (`cwd` may since be what
+    /// a program says of the machine it went to, as `ssh` does.)
+    ran_in: Option<String>,
 }
 
 /// Where a pane's shell runs.
@@ -350,6 +353,8 @@ pub struct Handed {
     pub was_running: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub claude_was: Option<crate::claudecode::Found>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ran_in: Option<String>,
 }
 
 /// A shell kept on another machine, as the pane that shows it knows it.
@@ -786,6 +791,7 @@ impl Pane {
             quiet: self.signals.quiet,
             was_running: self.was_running.clone(),
             claude_was: self.claude_was.clone(),
+            ran_in: self.ran_in.clone(),
         })
     }
 
@@ -855,6 +861,7 @@ impl Pane {
         pane.signals.quiet = h.quiet;
         pane.was_running = h.was_running;
         pane.claude_was = h.claude_was;
+        pane.ran_in = h.ran_in;
         pane.mute = false;
         Ok(pane)
     }
@@ -941,6 +948,7 @@ impl Pane {
             was_running: None,
             to_type: None,
             claude_was: None,
+            ran_in: None,
         }
     }
 
@@ -1311,6 +1319,7 @@ impl Pane {
                         self.cmd_rows.push_back(Rows { prompt, output, end: None, cmd: cmd.clone().unwrap_or_default() });
                     }
                     self.prompt_text = None;
+                    self.ran_in = self.cwd.clone();
                     self.state = ShellState::Running { cmd, since: Instant::now() };
                     out.push(PaneEvent::CommandStarted);
                 }
@@ -2606,6 +2615,20 @@ impl Pane {
         }
     }
 
+    /// The folder what is running here was started in, where that is not
+    /// the one the pane is now said to be in.
+    pub fn started_in(&self) -> Option<&str> {
+        self.ran_in.as_deref().filter(|dir| self.running_line().is_some() && self.cwd.as_deref() != Some(*dir))
+    }
+
+    /// Say something of Astrum's own in the pane, dimmed, before its shell
+    /// has said anything.
+    pub fn say(&mut self, line: &str) {
+        let line = format!("\x1b[0m\x1b[2m   {}\x1b[0m\r\n", crate::signal::clean(line, 600));
+        self.advance(line.as_bytes());
+        self.redraw();
+    }
+
     /// Say, under what was put back, what was running here before, and
     /// offer it to be run again.
     pub fn offer_again(&mut self, cmd: &str) {
@@ -2628,11 +2651,20 @@ impl Pane {
     }
 
     pub fn preload(&mut self, text: &str, note: &str) {
-        self.advance(text.as_bytes());
-        let start = if self.term.grid().cursor.point.column.0 > 0 { "\r\n" } else { "" };
-        let line = format!("\x1b[0m{start}\x1b[2m── {note} ──\x1b[0m\r\n");
-        self.advance(line.as_bytes());
+        self.advance(noted(text, note).as_bytes());
         self.redraw();
+    }
+
+    /// What this pane is to show above a new shell, should its own turn out
+    /// to have gone from the machine it is on: what it was waiting to show,
+    /// or what it shows now, with the note to go under it.
+    pub fn before(&self, note: &str) -> Option<(String, String)> {
+        let there = self.there()?;
+        match &there.before {
+            Some(before) => Some(before.clone()),
+            None if there.fresh => None,
+            None => self.dump().map(|text| (text, note.to_string())),
+        }
     }
 
     // ---- text extraction ----------------------------------------------------
@@ -2649,6 +2681,12 @@ impl Pane {
         let trimmed: Vec<&str> = text.lines().map(|l| l.trim_end()).collect();
         trimmed.join("\n").trim_end().to_string()
     }
+}
+
+/// What an earlier pane showed, with a line under it saying where it came from.
+pub fn noted(text: &str, note: &str) -> String {
+    let start = if text.is_empty() || text.ends_with('\n') { "" } else { "\r\n" };
+    format!("{text}\x1b[0m{start}\x1b[2m── {note} ──\x1b[0m\r\n")
 }
 
 /// How a cell is drawn, as the numbers of an SGR sequence (after a reset).

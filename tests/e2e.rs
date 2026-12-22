@@ -2821,6 +2821,164 @@ fn a_tab_saved_as_a_layout_leaves_out_a_command_with_a_secret_and_no_other() {
 }
 
 #[test]
+fn nothing_is_run_again_in_a_folder_that_is_not_the_one_it_ran_in() {
+    let sb = Sandbox::new();
+    let home = sb.root.join("home");
+    std::fs::create_dir_all(home.join("bin")).unwrap();
+    std::fs::write(home.join("bin/claude"), "#!/bin/sh\nmkdir -p \"$CLAUDE_CONFIG_DIR/sessions\"\nprintf '{\"pid\":%d,\"sessionId\":\"conv-1\",\"status\":\"idle\",\"kind\":\"interactive\"}' $$ > \"$CLAUDE_CONFIG_DIR/sessions/$$.json\"\necho \"in $PWD\" >> \"$HOME/claude-runs.txt\"\necho claude is up\nsleep 300\n").unwrap();
+    std::fs::set_permissions(home.join("bin/claude"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    std::fs::write(home.join(".bash_profile"), "PS1='ready$ '\nexport PATH=\"$HOME/bin:$PATH\"\n").unwrap();
+    let config = home.join(".claude").to_string_lossy().into_owned();
+    let env = [("CLAUDE_CONFIG_DIR", config.as_str())];
+    let runs = || std::fs::read_to_string(home.join("claude-runs.txt")).unwrap_or_default().lines().count();
+    let tab = |c: &Client, n: usize| c.click(c.find_on_row(0, &format!(" {n} ")).unwrap() + 1, 0);
+    for (n, resume) in ["ask", "auto", "off"].iter().enumerate() {
+        sb.write_config(&format!("resume_claude = \"{resume}\"\n"));
+        let _ = std::fs::remove_dir_all(sb.root.join("home/.local/share/astrum/sessions"));
+        for folder in ["gone", "stays"] {
+            std::fs::create_dir_all(home.join(folder)).unwrap();
+        }
+        // Tab 1: Claude Code, in a folder that will not be there.
+        let mut c = sb.attach_env("main", 140, 24, &env);
+        c.wait_for("ready$");
+        c.send(b"cd ~/gone\r");
+        c.wait_until("the folder changed", |c| c.lines()[23].contains("/gone"));
+        c.send(b"claude\r");
+        c.wait_for("claude is up");
+        // Tab 2: something else there, at work.
+        c.send(CTRL_B);
+        c.send(b"c");
+        c.wait_until("a second tab", |c| c.lines()[0].contains(" 2 ") && !c.text().contains("claude is up"));
+        c.wait_for("ready$");
+        c.send(b"cd ~/gone; sleep 301\r");
+        c.wait_for("sleep 301");
+        // Tab 3: a program that says it is in a folder of another machine's,
+        // as a shell reached with `ssh` does. It was started in one that stays.
+        c.send(CTRL_B);
+        c.send(b"c");
+        c.wait_until("a third tab", |c| c.lines()[0].contains(" 3 ") && !c.text().contains("sleep 301"));
+        c.wait_for("ready$");
+        c.send(b"cd ~/stays\r");
+        c.wait_until("the folder changed", |c| c.lines()[23].contains("/stays"));
+        c.send(b"sh -c 'printf \"\\033]7;file://box/no/such/place\\007\"; echo there; sleep 302'\r");
+        c.wait_until("it there", |c| c.lines().iter().any(|l| l == "there"));
+        std::thread::sleep(Duration::from_millis(500));
+        sb.run(&["kill", "-s", "main"]);
+        c.wait_exit();
+        std::fs::remove_dir_all(home.join("gone")).unwrap();
+
+        let mut c = sb.attach_env("main", 140, 24, &env);
+        c.wait_for("Restored 3 tabs");
+        // The third is offered again, where it was started.
+        c.wait_for("was running: sh -c");
+        c.wait_for("run again");
+        c.wait_for("ready$");
+        c.wait_until("the folder it was started in", |c| c.lines()[23].contains("/stays"));
+        // The others are not, and say why and what it was.
+        for (at, what) in [(2, "sleep 301"), (1, "claude")] {
+            tab(&c, at);
+            c.wait_for("there is no folder ");
+            c.wait_for("/gone now, so this shell");
+            c.wait_until("what was running", |c| c.lines().iter().any(|l| l.contains("not run again") && l.contains(what)));
+            c.wait_for("ready$");
+            std::thread::sleep(Duration::from_millis(500));
+            assert!(!c.lines()[23].contains("run again"), "{resume}: {}", c.text());
+        }
+        assert_eq!(runs(), n + 1, "{resume}: Claude Code was started once each time, by hand");
+        sb.run(&["kill", "-s", "main", "--forget"]);
+        c.wait_exit();
+    }
+}
+
+#[test]
+fn a_command_that_goes_to_another_machine_is_offered_again_wherever_that_was() {
+    // As a version before this one saved it: the folder is the one the
+    // shell on the other machine had said it was in, and is none of ours.
+    let sb = Sandbox::new();
+    let dir = saved_session(&sb, "main");
+    std::fs::create_dir_all(&dir).unwrap();
+    let pane = serde_json::json!({"id": 1, "cwd": "/srv/no-such-place/app", "running": "ssh -p 2222 deploy@box"});
+    let tab = serde_json::json!({"layout": {"Leaf": 1}, "focus": 1, "panes": [pane]});
+    std::fs::write(dir.join("session.json"), serde_json::json!({"version": 1, "saved": 1, "active": 0, "tabs": [tab]}).to_string()).unwrap();
+    let c = sb.attach("main", 120, 24);
+    c.wait_for("was running: ssh -p 2222 deploy@box");
+    c.wait_for("run again");
+    assert!(!c.text().contains("there is no folder"), "{}", c.text());
+}
+
+#[test]
+fn a_saved_session_that_cannot_be_read_is_put_aside_and_not_written_over() {
+    let env = [("ASTRUM_SAVE_AFTER_MS", "200")];
+    let sessions = |sb: &Sandbox| sb.root.join("home/.local/share/astrum/sessions");
+    // What is there of `main` besides the session itself.
+    let kept = |sb: &Sandbox| -> Vec<PathBuf> {
+        std::fs::read_dir(sessions(sb)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("main."))).collect()
+    };
+    let has = |dir: &std::path::Path| std::fs::read_dir(dir).into_iter().flatten().flatten().any(|e| std::fs::read_to_string(e.path()).is_ok_and(|t| t.contains("weeks-of-work-42")));
+    // Cut short, and as a later Astrum might write it.
+    for (what, says) in [("cut short", "could not be read"), ("later", "a later version of Astrum")] {
+        let sb = Sandbox::new();
+        let mut c = sb.attach_env("main", 110, 24, &env);
+        c.wait_for("ready$");
+        c.send(b"echo weeks-of-work-$((6*7))\r");
+        c.wait_for("weeks-of-work-42");
+        let dir = saved_session(&sb, "main");
+        c.wait_until("it written out", |_| has(&dir));
+        sb.run(&["kill", "-s", "main"]);
+        c.wait_exit();
+        let file = dir.join("session.json");
+        let good = std::fs::read_to_string(&file).unwrap();
+        let bad = if what == "later" { good.replacen("\"version\": 1", "\"version\": 2", 1).replacen("\"tabs\"", "\"rows\"", 1) } else { good[..good.len() / 2].to_string() };
+        assert_ne!(good, bad);
+        std::fs::write(&file, &bad).unwrap();
+
+        // Said in the new session's own pane, where it stays to be read.
+        let mut c = sb.attach_env("main", 110, 24, &env);
+        c.wait_for(says);
+        c.wait_for("It is kept in");
+        c.wait_for("ready$");
+        c.send(b"echo new-$((1+1))\r");
+        c.wait_for("new-2");
+        c.wait_until("the new session written out", |_| std::fs::read_to_string(&file).is_ok_and(|t| t.contains("\"version\": 1")));
+        let aside = kept(&sb);
+        assert!(aside.len() == 1 && has(&aside[0]) && std::fs::read_to_string(aside[0].join("session.json")).unwrap() == bad, "{what}: {aside:?}");
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&aside[0]).unwrap().permissions().mode() & 0o777, 0o700);
+        // The new session is restored as any, and what was put aside is left alone.
+        sb.run(&["kill", "-s", "main"]);
+        c.wait_exit();
+        let mut c = sb.attach_env("main", 110, 24, &env);
+        c.wait_for("Restored 1 tab");
+        assert_eq!(kept(&sb).len(), 1, "{what}");
+        // Thrown away when that is asked for: with the session, or (it
+        // being of no session that could be named) with all of them.
+        if what == "later" {
+            assert!(sb.run(&["kill", "-s", "main", "--forget"]).contains("discarded"));
+        } else {
+            sb.run(&["kill", "-s", "main"]);
+            c.wait_exit();
+            std::fs::remove_dir_all(&dir).unwrap();
+            assert!(sb.run(&["kill", "--all", "--forget"]).contains("Discarded"));
+        }
+        assert_eq!(kept(&sb).len(), 0, "{what}");
+    }
+    // With nothing to be kept at all, neither is this.
+    let sb = Sandbox::new();
+    let dir = saved_session(&sb, "main");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("session.json"), "{\"version\":2}").unwrap();
+    let mut c = sb.attach_env("main", 110, 24, &env);
+    c.wait_for("It is kept in");
+    sb.run(&["kill", "-s", "main"]);
+    c.wait_exit();
+    assert_eq!(kept(&sb).len(), 1);
+    sb.write_config("restore = \"off\"\n");
+    let c = sb.attach_env("main", 110, 24, &env);
+    c.wait_for("ready$");
+    assert_eq!(kept(&sb).len(), 0);
+}
+
+#[test]
 fn a_session_that_crashes_or_is_killed_from_outside_can_still_be_restored() {
     // The session is written out as it goes, so a server that dies without
     // warning loses little.
@@ -7430,6 +7588,51 @@ fn a_session_that_dies_finds_its_shells_on_the_other_machine_again() {
     c.send(b"echo still $kept\r");
     c.wait_for("still through-the-crash");
     assert!(!c.text().contains("restored ·"), "nothing was put back from disk: the shell itself is there\n{}", c.text());
+}
+
+#[test]
+fn what_a_pane_showed_is_kept_for_as_long_as_its_machine_does_not_answer() {
+    // Through two restarts, and through a move onto a new Astrum.
+    for upgraded in [false, true] {
+        let sb = Sandbox::new();
+        let far = FarBox::with_astrum(&sb);
+        let mut c = far.attach_saving(&sb, 120, 30);
+        c.wait_for("ready$");
+        open_remote_tab(&c);
+        c.wait_for("far$");
+        c.send(b"echo precious-$((6*7))\r");
+        c.wait_for("precious-42");
+        let dir = saved_session(&sb, "main");
+        let has = || std::fs::read_dir(&dir).into_iter().flatten().flatten().any(|e| std::fs::read_to_string(e.path()).is_ok_and(|t| t.contains("precious-42")));
+        c.wait_until("it written out", |_| has());
+        sb.run(&["-s", "main", "kill"]);
+        c.wait_exit();
+        c.wait_until("the keeper there to go", |_| !far.keeping());
+
+        // It cannot be reached when the session comes back, nor after that.
+        std::fs::write(far.dir.join("unreachable"), "").unwrap();
+        let mut c = far.attach_saving(&sb, 120, 30);
+        c.wait_for("Restored 2 tabs");
+        if upgraded {
+            let said = sb.run(&["upgrade", "-s", "main", "--force"]);
+            assert!(said.contains("now runs Astrum"), "{said}");
+            c.wait_for("Everything in it kept running");
+        }
+        std::thread::sleep(Duration::from_millis(900));
+        assert!(has(), "the text is still on disk while the machine is waited for (moved onto a new Astrum: {upgraded})");
+        sb.run(&["-s", "main", "kill"]);
+        c.wait_exit();
+        assert!(has(), "and after the session was stopped again");
+
+        // Reached at last: what it had shown is there, once, above a new shell.
+        std::fs::remove_file(far.dir.join("unreachable")).unwrap();
+        let c = far.attach_saving(&sb, 120, 30);
+        c.wait_for("Restored 2 tabs");
+        c.wait_for("precious-42");
+        c.wait_for("restored ·");
+        c.wait_until("a new shell under it", |c| c.lines().iter().rev().find(|l| !l.trim().is_empty() && !l.contains("SHELL")).is_some_and(|l| l.contains("far$")));
+        assert_eq!(c.text().matches("precious-42").count(), 1, "{}", c.text());
+    }
 }
 
 #[test]
