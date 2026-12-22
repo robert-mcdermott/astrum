@@ -53,7 +53,7 @@ pub fn destinations(cmd: &str) -> Vec<String> {
 
 /// A command line in its commands (at `;`, `|` and `&`), each in its
 /// words, with the quotes taken off.
-fn parts(cmd: &str) -> Vec<Vec<String>> {
+pub(super) fn parts(cmd: &str) -> Vec<Vec<String>> {
     let mut all = vec![Vec::new()];
     let (mut word, mut begun, mut quote) = (String::new(), false, None);
     let mut chars = cmd.chars();

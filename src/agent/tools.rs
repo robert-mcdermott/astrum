@@ -2,6 +2,7 @@
 //! agent task (file access and the subprocess fallback for commands).
 
 use super::ToolCall;
+use super::redact;
 use super::search;
 use crate::osc;
 use crate::paths;
@@ -296,7 +297,7 @@ pub async fn plan_change(call: &ToolCall, cwd: &str) -> Result<Change, String> {
         let existed = path.exists();
         let old = tokio::fs::read_to_string(&path).await.ok();
         let done = format!("{} {} ({} lines, {} bytes).", if existed { "Replaced" } else { "Created" }, path.display(), new.lines().count(), new.len());
-        return Ok(Change { path, existed, old, new, done });
+        return secrets_kept(Change { path, existed, old, new, done });
     }
     let old = call.str_arg("old_text").unwrap_or_default();
     let new = call.str_arg("new_text").unwrap_or_default();
@@ -305,6 +306,9 @@ pub async fn plan_change(call: &ToolCall, cwd: &str) -> Result<Change, String> {
     }
     let text = tokio::fs::read_to_string(&path).await.map_err(|e| format!("{}: {e}", path.display()))?;
     let count = text.matches(old).count();
+    if count == 0 && redact::note_added(&text, old).is_some() {
+        return Err(format!("old_text was not found in {}. {HIDDEN} Match on the lines around it, and leave that line as it is.", path.display()));
+    }
     if count == 0 {
         return Err(format!(
             "old_text was not found in {}. Read the file again and copy the text exactly, including indentation.",
@@ -321,7 +325,31 @@ pub async fn plan_change(call: &ToolCall, cwd: &str) -> Result<Change, String> {
     let updated = if replace_all { text.replace(old, new) } else { text.replacen(old, new, 1) };
     let made = if replace_all { count } else { 1 };
     let done = format!("Edited {} ({made} replacement{}).", path.display(), if made > 1 { "s" } else { "" });
-    Ok(Change { path, existed: true, old: Some(text), new: updated, done })
+    secrets_kept(Change { path, existed: true, old: Some(text), new: updated, done })
+}
+
+/// What a note in the place of a secret is, for a model that takes it for
+/// what the file says.
+const HIDDEN: &str = "A note such as [redacted: secret] is not in the file: it stands for a value that was hidden from you.";
+
+/// The change, unless it would write over a secret with the note that stood
+/// for it when the model read the file.
+fn secrets_kept(mut change: Change) -> Result<Change, String> {
+    let old = change.old.as_deref().unwrap_or_default();
+    // (A file there that is not all text: what is in it cannot be told.)
+    let unknown = change.existed && change.old.is_none();
+    let over = if unknown { redact::note_added(old, &change.new) } else { redact::written_over(old, &change.new) };
+    if let Some(note) = over {
+        return Err(format!(
+            "Nothing was changed. The new text has {note}, which stands for a value that was hidden from you, and {} {} the real one: this would have written the note over it. Use edit_file on the lines around it and leave that line as it is, or ask the user to make this change.",
+            change.path.display(),
+            if unknown { "may have" } else { "has" }
+        ));
+    }
+    if redact::note_added(old, &change.new).is_some() && !change.done.contains(HIDDEN) {
+        change.done = format!("{} {HIDDEN} The file now has the note.", change.done);
+    }
+    Ok(change)
 }
 
 /// Write `content` as the new contents of the planned change's file,
@@ -360,6 +388,17 @@ fn said(answer: Result<Answer, String>) -> (String, bool) {
 pub async fn run_at(at: &Option<Way>, call: &ToolCall, cwd: &str) -> (String, bool) {
     match at {
         None => run_local(call, cwd).await,
+        // (The Astrum there may be from before it looked at this itself.)
+        Some(_) if matches!(call.name.as_str(), "write_file" | "edit_file") && ["content", "new_text"].iter().any(|arg| call.str_arg(arg).is_some_and(|new| redact::note_added("", new).is_some())) => {
+            let change = match plan_at(at, call, cwd).await {
+                Ok(change) => change,
+                Err(why) => return (why, true),
+            };
+            match commit_at(at, &change, &change.new).await {
+                Ok(()) => (change.done, false),
+                Err(why) => (why, true),
+            }
+        }
         Some(way) => said(way.ask(Ask::Tool { call: call.clone(), cwd: cwd.to_string() }).await),
     }
 }
@@ -368,7 +407,7 @@ pub async fn plan_at(at: &Option<Way>, call: &ToolCall, cwd: &str) -> Result<Cha
     match at {
         None => plan_change(call, cwd).await,
         Some(way) => match way.ask(Ask::Plan { call: call.clone(), cwd: cwd.to_string() }).await {
-            Ok(Answer::Plan { path, old, new, done, existed }) => Ok(Change { path: path.into(), existed, old, new, done }),
+            Ok(Answer::Plan { path, old, new, done, existed }) => secrets_kept(Change { path: path.into(), existed, old, new, done }),
             other => Err(said(other).0),
         },
     }

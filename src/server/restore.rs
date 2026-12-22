@@ -78,6 +78,10 @@ pub struct SavedPane {
     pub id: u64,
     #[serde(default)]
     pub cwd: Option<String>,
+    /// The folder what was running was started in, where a program there
+    /// had said it was in another one (`ssh` does, of the machine it went to).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
     /// For a shell on another machine: the machine, as it is named to
     /// `ssh`, and the name the shell goes by there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -130,10 +134,67 @@ fn write_private(path: &PathBuf, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&tmp, path)
 }
 
+/// What there is of a session that was saved.
+enum Kept {
+    Nothing,
+    Session(SavedSession),
+    /// Something that this Astrum cannot make out, and why.
+    Unread(&'static str),
+}
+
+fn read(session: &str) -> Kept {
+    #[derive(Deserialize)]
+    struct Form {
+        version: u32,
+    }
+    let bytes = match std::fs::read(dir(session).join("session.json")) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Kept::Nothing,
+        Err(_) => return Kept::Unread("could not be read"),
+    };
+    // (A later form may have other things in it: its number is looked at first.)
+    if serde_json::from_slice::<Form>(&bytes).is_ok_and(|form| form.version > VERSION) {
+        return Kept::Unread("was written by a later version of Astrum");
+    }
+    match serde_json::from_slice::<SavedSession>(&bytes) {
+        Ok(saved) if saved.version == VERSION && saved.tabs.is_empty() => Kept::Nothing,
+        Ok(saved) if saved.version == VERSION => Kept::Session(saved),
+        _ => Kept::Unread("could not be read"),
+    }
+}
+
 pub fn load(session: &str) -> Option<SavedSession> {
-    let text = std::fs::read_to_string(dir(session).join("session.json")).ok()?;
-    let saved: SavedSession = serde_json::from_str(&text).ok()?;
-    (saved.version == VERSION && !saved.tabs.is_empty()).then_some(saved)
+    match read(session) {
+        Kept::Session(saved) => Some(saved),
+        _ => None,
+    }
+}
+
+/// A saved session that cannot be made out is not written over by the one
+/// that starts in its place: it is moved to a name of its own, which is
+/// not one a session can have, and stays there.
+fn keep_unread(session: &str) -> std::io::Result<PathBuf> {
+    let when = wall_time(store::now()).replace(':', "").replace(' ', "-");
+    let named = |n: usize| root().join(if n < 2 { format!("{session}{UNREAD}{when}") } else { format!("{session}{UNREAD}{when}-{n}") });
+    let to = (1..).map(named).find(|to| !to.exists()).expect("a name that is free");
+    std::fs::rename(dir(session), &to)?;
+    Ok(to)
+}
+
+/// What comes after the session's name in the name of one put aside so.
+const UNREAD: &str = ".unread-";
+
+/// Everything in the folder of saved sessions, by name.
+fn entries() -> Vec<String> {
+    std::fs::read_dir(root()).into_iter().flatten().flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect()
+}
+
+/// Every name something is kept under, whether or not it can be read.
+pub fn names() -> Vec<String> {
+    let mut all: Vec<String> = entries().iter().map(|name| name.split('.').next().unwrap_or(name).to_string()).filter(|name| crate::valid_session(name)).collect();
+    all.sort();
+    all.dedup();
+    all
 }
 
 pub fn pane_text(session: &str, id: u64) -> Option<String> {
@@ -143,8 +204,13 @@ pub fn pane_text(session: &str, id: u64) -> Option<String> {
 /// Throw away what is kept of a session. True if there was something.
 pub fn forget(session: &str) -> bool {
     let _ = std::fs::remove_dir_all(aside(session));
+    let unread = format!("{session}{UNREAD}");
+    let mut any = false;
+    for name in entries().iter().filter(|name| name.starts_with(&unread)) {
+        any |= std::fs::remove_dir_all(root().join(name)).is_ok();
+    }
     let dir = dir(session);
-    dir.is_dir() && std::fs::remove_dir_all(dir).is_ok()
+    (dir.is_dir() && std::fs::remove_dir_all(dir).is_ok()) || any
 }
 
 /// Where a session's saved state waits while it is not yet certain that
@@ -182,15 +248,7 @@ pub fn discard_aside(session: &str) {
 
 /// Every session that has something saved, by name.
 pub fn list() -> Vec<(String, SavedSession)> {
-    let mut all: Vec<(String, SavedSession)> = std::fs::read_dir(root())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            load(&name).map(|saved| (name, saved))
-        })
-        .collect();
+    let mut all: Vec<(String, SavedSession)> = entries().into_iter().filter_map(|name| load(&name).map(|saved| (name, saved))).collect();
     all.sort_by(|a, b| a.0.cmp(&b.0));
     all
 }
@@ -216,6 +274,11 @@ pub fn wall_time(unix: u64) -> String {
     }
 }
 
+/// What goes under what a pane showed at a time before this.
+pub fn note_of(unix: u64) -> String {
+    format!("restored · as it was on {}", wall_time(unix).replace(' ', " at "))
+}
+
 /// What the server remembers about its own saving.
 #[derive(Default)]
 pub struct Saving {
@@ -233,6 +296,9 @@ pub struct Saving {
     /// The shell whose end is being handled right now was killed from
     /// outside, not closed.
     pub killed_now: bool,
+    /// What to say in the first pane of a session that starts in place of
+    /// a saved one that could not be made out.
+    pub unread: Vec<String>,
 }
 
 impl Server {
@@ -241,6 +307,13 @@ impl Server {
         if self.saving.due.is_none() && self.cfg.restore != Restore::Off {
             self.saving.due = Some(Instant::now() + save_after());
         }
+    }
+
+    /// What a pane shows has been replaced, though nothing was printed in
+    /// it: what is saved of it is written again.
+    pub(super) fn save_again(&mut self, pane: u64) {
+        self.saving.panes.remove(&pane);
+        self.schedule_save();
     }
 
     /// A shell has ended, by itself or killed from outside.
@@ -268,6 +341,7 @@ impl Server {
                     .map(|p| SavedPane {
                         id: p.id,
                         cwd: p.cwd.clone(),
+                        from: p.started_in().map(str::to_string),
                         host: p.there().map(|t| t.host.clone()),
                         key: p.there().map(|t| t.key),
                         // (Kept with what was on screen: `layout` keeps none of that.)
@@ -348,8 +422,11 @@ impl Server {
                 if self.saving.panes.get(&pane.id) == Some(&pane.last_output) {
                     continue;
                 }
+                // (A shell on a machine that has not answered yet: what it
+                // showed, which is not on the screen until then.)
+                let waiting = pane.there().and_then(|there| there.before.as_ref()).map(|(text, note)| crate::pane::noted(text, note));
                 // (A full-screen program has the screen: keep what was saved before it.)
-                let Some(text) = pane.dump() else { continue };
+                let Some(text) = waiting.or_else(|| pane.dump()) else { continue };
                 match write_private(&pane_file(&session, pane.id), text.as_bytes()) {
                     Ok(()) => {
                         self.saving.panes.insert(pane.id, pane.last_output);
@@ -399,9 +476,22 @@ impl Server {
         }
         // (What an earlier server set aside and never got to throw away.)
         discard_aside(&self.session);
-        let Some(saved) = load(&self.session) else { return false };
+        let saved = match read(&self.session) {
+            Kept::Session(saved) => saved,
+            Kept::Nothing => return false,
+            Kept::Unread(why) => {
+                self.saving.unread = vec![
+                    format!("the saved session {why}, so this one starts afresh"),
+                    match keep_unread(&self.session) {
+                        Ok(to) => format!("It is kept in {}", paths::tildify(&to.to_string_lossy())),
+                        Err(e) => format!("It could not be put aside, and will be written over: {e}"),
+                    },
+                ];
+                return false;
+            }
+        };
         let (cols, rows) = self.pane_size(false);
-        let note = format!("restored · as it was on {}", wall_time(saved.saved).replace(' ', " at "));
+        let note = note_of(saved.saved);
         let home = std::env::var("HOME").unwrap_or_else(|_| "/".into());
         let mut conversations = Vec::new();
         // Directories where more than one pane was running Claude Code with no id known.
@@ -424,7 +514,15 @@ impl Server {
                     list.push(pane);
                     continue;
                 }
-                let Some(mut pane) = self.spawn_pane(Some(was.cwd.as_deref().unwrap_or(&home)), cols, rows) else { continue };
+                // Where its shell was; or, where that is no folder of this
+                // machine's, where what it was running was started.
+                let dirs = [was.cwd.as_deref(), was.from.as_deref()];
+                let found = dirs.into_iter().flatten().find(|dir| std::path::Path::new(dir).is_dir());
+                // (For a command that goes to another machine, the folder it
+                // is given from does not matter; and `cwd` may be one there.)
+                let goes_away = was.running.as_deref().is_some_and(|cmd| !super::careful::destinations(cmd).is_empty());
+                let gone = was.from.as_deref().or(was.cwd.as_deref()).filter(|_| found.is_none() && !goes_away);
+                let Some(mut pane) = self.spawn_pane(Some(found.unwrap_or(&home)), cols, rows) else { continue };
                 if self.cfg.restore == Restore::All {
                     if let Some(text) = pane_text(&self.session, was.id) {
                         pane.preload(&text, &note);
@@ -434,6 +532,18 @@ impl Server {
                     ResumeClaude::Off => None,
                     _ => Self::claude_again(was, unknown.iter().filter(|cwd| **cwd == &was.cwd).count() <= 1),
                 };
+                // The shell is in the home folder instead: what was running
+                // is neither run nor offered there, where it could work on
+                // other files than it was meant for.
+                if let Some(dir) = gone {
+                    pane.say(&format!("there is no folder {} now, so this shell is in your home folder", paths::tildify(dir)));
+                    if let Some(line) = again.map(|(line, _)| line).or_else(|| was.running.clone()) {
+                        pane.say(&format!("was running there, and is not run again: {line}"));
+                    }
+                    ids.insert(was.id, pane.id);
+                    list.push(pane);
+                    continue;
+                }
                 match (again, &was.running) {
                     (Some((line, true)), _) if self.cfg.resume_claude == ResumeClaude::Auto => pane.resume_claude(&line, was.claude.clone()),
                     (Some((line, _)), _) => {
@@ -493,9 +603,9 @@ mod tests {
                 focus: 7,
                 zoomed: false,
                 panes: vec![
-                    SavedPane { id: 3, cwd: Some("/tmp".into()), host: None, key: None, running: Some("npm run dev".into()), claude: None },
-                    SavedPane { id: 5, cwd: Some("/src".into()), host: None, key: None, running: Some("claude --model opus".into()), claude: Some(crate::claudecode::Found { session: "s-1".into(), busy: true, args: vec!["--model".into(), "opus".into()] }) },
-                    SavedPane { id: 7, cwd: None, host: Some("-p 2222 me@far".into()), key: Some(u64::MAX), running: None, claude: None },
+                    SavedPane { id: 3, cwd: Some("/tmp".into()), from: None, host: None, key: None, running: Some("npm run dev".into()), claude: None },
+                    SavedPane { id: 5, cwd: Some("/src".into()), from: Some("/elsewhere".into()), host: None, key: None, running: Some("claude --model opus".into()), claude: Some(crate::claudecode::Found { session: "s-1".into(), busy: true, args: vec!["--model".into(), "opus".into()] }) },
+                    SavedPane { id: 7, cwd: None, from: None, host: Some("-p 2222 me@far".into()), key: Some(u64::MAX), running: None, claude: None },
                 ],
                 conversation: Some("2026-11-11-abc".into()),
                 panel: true,
@@ -514,7 +624,7 @@ mod tests {
     #[test]
     fn claude_code_is_resumed_with_its_own_conversation_when_that_is_known() {
         use crate::claudecode::{CONTINUE, Found};
-        let pane = |running: &str, claude: Option<Found>| SavedPane { id: 1, cwd: Some("/src".into()), host: None, key: None, running: Some(running.into()), claude };
+        let pane = |running: &str, claude: Option<Found>| SavedPane { id: 1, cwd: Some("/src".into()), from: None, host: None, key: None, running: Some(running.into()), claude };
         let idle = Found { session: "s-1".into(), busy: false, args: vec![] };
         // (The options come from what was typed when the system did not say.)
         let again = |was: &SavedPane, alone: bool| Server::claude_again(was, alone);

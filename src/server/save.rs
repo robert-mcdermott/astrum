@@ -58,7 +58,9 @@ impl Server {
             return;
         };
         let text = plain(&lines).join("\n");
-        let cmd = if rows.cmd.is_empty() { "a command".to_string() } else { format!("`{}`", crate::ui::text::truncate(&rows.cmd, 40)) };
+        // (Its secrets out before it is cut short: half of one is no longer
+        // known for what it is. The label goes to the model with the text.)
+        let cmd = if rows.cmd.is_empty() { "a command".to_string() } else { format!("`{}`", crate::ui::text::truncate(&self.scrubbed(&rows.cmd), 40)) };
         let label = format!("{cmd} and what it printed ({})", lines_of(lines.len().saturating_sub(1)));
         self.attach_for_agent(label, text);
     }

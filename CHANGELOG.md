@@ -3,6 +3,51 @@
 Notable changes to Astrum, newest first. Each release corresponds to one wave
 in [ROADMAP.md](ROADMAP.md).
 
+## 0.15.1 — 2026-12-21
+
+Six small fixes: keeping secrets where they belong, and losing nothing
+when a session comes back.
+
+### Secrets
+
+- **Ask the agent about this command** hid the secrets in what the command
+  printed, but not in the command itself, which is named in front of it.
+  Both are now hidden, whatever the length of the command. The same goes
+  for the names that Explain, Fix and Watch leave in a saved conversation.
+- **Save this tab as a layout…** leaves out a command with a password or a
+  key written out in it (`PGPASSWORD=… psql`, `--token …`), and says which.
+  The pane, its folder and the split are saved. Commands that only sound
+  like it (`npm run dev:auth`), or that take the value from a variable
+  (`--token $TOKEN`), are saved as before.
+- The agent sees a note such as `[redacted: secret]` where a file has a
+  secret. When it wrote the file back, the note went in place of the real
+  value, and on autopilot nobody was shown the change first. Such a change
+  is now refused, at every autonomy level and on other machines too, and
+  the agent is told why. It can still change the other lines.
+
+If you have saved a layout from a tab that was running such a command, look
+through the files in `~/.config/astrum/layouts/`: what is in them already is
+not changed.
+
+### A session that comes back
+
+- Where the folder of a restored shell is not there any longer, the shell
+  starts in your home folder, as before, and now says so. What was running
+  is named but not offered to run again, and Claude Code is not resumed
+  there, whatever `resume_claude` says: it could work on other files than it
+  was meant for.
+- A tab that had gone to another machine with `ssh`, and was told the
+  folder it was in there, came back in your home folder. It now comes back
+  in the folder `ssh` was started in.
+- A saved session that is damaged, or that a later version of Astrum
+  wrote, was silently written over by the new one. It is now put aside,
+  and the first pane says why and where it is. `astrum kill --forget`
+  deletes it too.
+- What a tab on another machine had shown was lost from disk if the session
+  was started again while that machine could not be reached. It is now kept
+  until the machine answers, through any number of restarts and through
+  `astrum upgrade`.
+
 ## 0.15.0 — 2026-12-09
 
 Getting text out, getting things back, and finding them. Nothing here

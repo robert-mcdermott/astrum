@@ -1496,6 +1496,13 @@ impl Server {
         if fresh && self.tabs.is_empty() {
             self.new_tab(hello.cwd.as_deref());
         }
+        // Started in place of a saved one that could not be read: said
+        // where it stays to be read, not in passing.
+        for line in std::mem::take(&mut self.saving.unread) {
+            if let Some(tab) = self.tabs.first_mut() {
+                tab.panes.focused_mut().say(&line);
+            }
+        }
         // The first time Astrum is used here: say what is where.
         // (To a person, that is: a script driving a session has no use for it.)
         if !hello.scripted && std::mem::take(&mut self.cfg.first_run) && !self.cfg.state.welcomed {

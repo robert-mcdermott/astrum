@@ -390,7 +390,8 @@ session.
 into panes, each with a folder and a command. `≡ menu` → Open a layout…
 (`Ctrl+B l`), or `astrum -s shop --layout shop`. Commands are typed into
 ordinary shells, so your aliases and `PATH` apply. Right-click a tab → Save
-this tab as a layout… writes one from what is open.
+this tab as a layout… writes one from what is open, without any command
+that has a password or a key written out in it (it says which).
 
 ```toml
 [[tab]]
@@ -429,7 +430,9 @@ all of that back, with a line in each pane marking where the restored part
 ends. Each pane gets a fresh shell in its old directory. What was running
 there is not restarted by itself: a line says what it was (`was running: npm
 run dev`), and **run again** on the status bar (`Ctrl+B !`) types it at the
-fresh prompt. A command line with a secret in it is not kept.
+fresh prompt. A command line with a secret in it is not kept. Where the
+folder is not there any longer, the shell starts in your home folder, the
+line says so, and the command is named but not offered.
 
 **Claude Code gets its own conversation back.** A pane where
 [Claude Code](https://claude.com/claude-code) was running is offered its
@@ -462,6 +465,9 @@ tabs in one go:
 ```bash
 astrum kill --forget
 ```
+
+A saved session that cannot be read, or that a later version wrote, is not
+written over by the new one: it is put aside, and the first pane says where.
 
 `astrum ls` also lists stopped sessions that would come back. What is saved
 lives in `~/.local/share/astrum/sessions/`, readable only by you; it includes
@@ -702,6 +708,9 @@ readable, which means a secret that looks like an ordinary word in an
 ordinary assignment can get through. Treat it as a safety net, not a
 guarantee, and note that what you type to the agent yourself is sent as
 written. `redact_secrets = false` under `[agent]` turns it off.
+
+A change of the agent's that would write such a note over the real value
+in a file is refused, at every autonomy level, and the agent is told why.
 
 ### Asking without leaving the shell
 

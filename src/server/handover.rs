@@ -92,6 +92,10 @@ pub struct PaneState {
     pub key: Option<u64>,
     #[serde(default)]
     pub cwd: Option<String>,
+    /// What to show above a new shell there, if that one has gone, and the
+    /// note to go under it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<(String, String)>,
 }
 
 /// What a server keeps for handing over.
@@ -304,6 +308,7 @@ impl Server {
             self.save_conversation(idx);
         }
         self.save_session();
+        let note = super::restore::note_of(super::store::now());
         let tabs = self
             .tabs
             .iter_mut()
@@ -322,7 +327,7 @@ impl Server {
                 panes: tab
                     .panes
                     .iter_mut()
-                    .map(|p| PaneState { id: p.id, host: p.there().map(|t| t.host.clone()), key: p.there().map(|t| t.key), cwd: p.cwd.clone(), here: p.hand_over() })
+                    .map(|p| PaneState { id: p.id, host: p.there().map(|t| t.host.clone()), key: p.there().map(|t| t.key), cwd: p.cwd.clone(), before: p.before(&note), here: p.hand_over() })
                     .collect(),
             })
             .collect();
@@ -388,7 +393,13 @@ impl Server {
                         }
                     },
                     // A shell on another machine is its keeper's: found again there.
-                    (None, Some(host), Some(key)) => self.held_again(&host, key, 80, 24, was.cwd),
+                    (None, Some(host), Some(key)) => {
+                        let mut pane = self.held_again(&host, key, 80, 24, was.cwd);
+                        if let Some(there) = pane.there_mut() {
+                            there.before = was.before;
+                        }
+                        pane
+                    }
                     _ => continue,
                 };
                 ids.insert(was.id, pane.id);

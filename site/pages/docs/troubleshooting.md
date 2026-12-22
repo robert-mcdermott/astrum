@@ -274,6 +274,20 @@ shell integration: zsh, bash and fish have it. A shell opened before
 upgrading to 0.15.0 keeps what it loaded; open a new tab. A program that
 never returns to the prompt (one still running) is not there yet.
 
+### What was running is not offered again
+
+If the pane says "there is no folder … now", the folder it ran in is not
+there, and the command is named but not offered: see [What comes
+back](sessions.html#what-comes-back). Put the folder back and type the
+command there yourself. Otherwise, a command line with something in it that
+looks like a secret is not kept, and with `restore = "layout"` none is.
+
+### My tabs did not come back after a restart
+
+If the first pane says that the saved session could not be read, or was
+written by a later version of Astrum, it was put aside and not deleted: see
+[A saved session that cannot be read](sessions.html#unread).
+
 ### The list of tabs at the side is gone
 
 In a window narrower than 70 columns, or with fewer than 8 rows, there is
@@ -480,6 +494,13 @@ The shell you reached did not answer the line Astrum typed: it is not at a
 prompt, or it is not a shell (a database console, a pager). The line may
 still be sitting there; clear it with <kbd>Ctrl+U</kbd> or <kbd>Ctrl+C</kbd>.
 It needs bash, zsh or fish on the other side.
+
+### The agent says it may not change a file with a key in it
+
+Keys and passwords are hidden from the agent, so it saw a note such as
+`[redacted: secret]` where the file has the real value, and was about to
+write that note over it. Nothing was changed. Ask it to edit only the other
+lines, or change that line yourself. See [Secrets](agent.html#secrets).
 
 ### The agent compacts too early or too late
 

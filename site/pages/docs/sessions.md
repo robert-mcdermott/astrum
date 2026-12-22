@@ -115,6 +115,15 @@ The programs that were running are not started again by themselves. Under what a
 
 Click **run again** on the status bar (or press <kbd>Ctrl+B</kbd> <kbd>!</kbd>) and the command is typed at the fresh prompt, in the pane's old folder, and sent: nothing ever runs without that click. The offer goes once you type anything else in the pane. The command line is kept as the shell integration saw it typed, with its arguments; without shell integration, only the program's name. It is kept with what was on screen, so only with `restore = "all"` (the default). Nothing is kept from a shell inside the pane's own (after `ssh` or `sudo -s`): what ran there is not to be run here. **run again** types only at an empty prompt. A command line with something in it that looks like a secret (a token, a password given as an option) is not kept at all. A pane that was inside a full-screen program when the session was saved comes back with the scrollback from before that program started.
 
+If a shell's folder is not there any longer, or not at the moment (a disk that is not connected), the shell starts in your home folder, and a line says which folder is missing and what was running there. That is not offered to run again, and Claude Code is not resumed, whatever `resume_claude` says: in another folder it could work on other files than it was meant for. A command that goes to another machine, such as `ssh`, is offered all the same.
+
+```text
+   there is no folder ~/src/shop now, so this shell is in your home folder
+   was running there, and is not run again: npm run dev
+```
+
+A tab on a machine that cannot be reached waits for it, and what the tab showed is kept meanwhile, however often the session is restarted.
+
 ### Claude Code gets its own conversation back
 
 A pane where [Claude Code](https://claude.com/claude-code) was running is offered its own conversation again: **run again** types `claude --resume <id>` at the fresh prompt, with the options it was started with (`--model`, `--allowedTools`, `--permission-mode` and the like). If it was at work, it is also told "The system was interrupted. Please continue with the previous work." If it was waiting for you, it waits again. Each pane gets its own conversation, even with several in the same folder.
@@ -134,6 +143,17 @@ A pane where [Claude Code](https://claude.com/claude-code) was running is offere
 Where Astrum is not sure, it only offers, whatever the setting: when Claude Code was started with an option Astrum does not know (that option is left out of the command), or when the conversation's id could not be found (`claude --continue` is offered then, and only where one pane in that folder was running it). Astrum needs nothing of Claude Code: where it is not installed, none of this happens.
 
 What is saved lives in `~/.local/share/astrum/sessions/`, a folder for each session, readable only by you. With `restore = "all"` it includes whatever was on screen, which may include things you would rather not keep on disk; see below.
+
+### A saved session that cannot be read {#unread}
+
+If what was saved is damaged, or was written by a later version of Astrum than the one you start, the session starts afresh and what was saved is not written over. It is moved aside, in the same folder, and the first pane says why and where it is:
+
+```text
+   the saved session was written by a later version of Astrum, so this one starts afresh
+   It is kept in ~/.local/share/astrum/sessions/main.unread-2026-12-21-1042
+```
+
+To go back to one that a later version wrote, install that version again, stop the session (`astrum kill`), and give the folder its old name, the part before `.unread`, in place of the new one. What each pane showed is in it too, as `pane-1.txt` and so on, which `cat` prints. `astrum kill --forget` deletes it along with the session, and `restore = "off"` does too.
 
 ## How much is kept
 
